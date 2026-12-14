@@ -1,0 +1,43 @@
+name: Descargar libros para el lector
+
+on:
+  schedule:
+    - cron: "0 11 * * 1"   # cada lunes, después del catálogo
+  workflow_dispatch:
+    inputs:
+      max:
+        description: "Máximo de libros nuevos a bajar"
+        default: "2000"
+  push:
+    branches: [main]
+    paths: ["scripts/build_books.py", ".github/workflows/libros.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: datos
+  cancel-in-progress: false
+
+jobs:
+  libros:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_books.py
+        env:
+          MAX_BOOKS: ${{ github.event.inputs.max || (github.event_name == 'push' && '2000') || '2000' }}
+          MAX_MINUTES: "300"
+      - name: Guardar cambios
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add books data/disponibles.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Agregar libros para el lector"
+          git pull --rebase origin main
+          git push
