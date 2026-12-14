@@ -188,7 +188,7 @@
       <section class="hero">
         <div>
           <h1>Clásicos en ${esc(lang.label.toLowerCase())}, gratis para siempre.</h1>
-          <p>Miles de libros de dominio público para leer en tu teléfono, tablet o computadora.</p>
+          <p>Más de mil libros de dominio público para leer en tu teléfono, tablet o computadora.</p>
         </div>
         <div class="stack" id="heroStack"></div>
       </section>
