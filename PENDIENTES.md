@@ -6,7 +6,7 @@ Estado actual: versión 0.7 publicada (catálogo, pantalla principal, lector, vo
 ## Prioridad recomendada
 1. [ ] 📲 Instalarla como app y leer sin internet: service worker, descargar libros para leer sin conexión y actualización automática cuando haya versión nueva. (Paso 4 del plan original.)
 2. [ ] 🃏 Repaso de Mis palabras tipo tarjetas: ver la palabra, adivinar y voltear; las que se fallan salen más seguido.
-3. [ ] ☁️ Sincronizar avance y Mis palabras entre teléfono y PC con Supabase (como sus otras apps), más un respaldo para descargar y restaurar.
+3. [ ] ☁️ Guardar todo con la cuenta de Google: botón "Entrar con Google"; al cambiar de teléfono e iniciar sesión vuelve el avance, Mis palabras, Mi biblioteca y Ajustes. Opción recomendada: Supabase con inicio de sesión de Google (sincroniza al momento entre teléfono y PC). Alternativa: respaldo en el propio Google Drive del usuario. Ambas piden configurar una vez un proyecto en Google Cloud.
 
 ## Otras ideas
 4. [ ] 📗 Modo bilingüe: un toque muestra el párrafo traducido al español debajo del original.
