@@ -256,3 +256,4 @@ html.locked body > *:not(#lock):not(#toast):not(#modal) { visibility: hidden; }
   .mobile-search { display: flex !important; margin: 10px var(--pad) 4px; max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.row > .notice { grid-column: span 3; margin: 0; }

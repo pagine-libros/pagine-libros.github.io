@@ -2,8 +2,6 @@
 (() => {
   'use strict';
 
-  const API = 'https://gutendex.com/books/';
-  const CACHE_HOURS = 12;
   const APP_NAME = 'Pagine';
 
   /* ================= Configuración ================= */
@@ -15,18 +13,18 @@
     { code: 'en', label: 'English', flag: '🇬🇧', enabled: false },
   ];
 
-  // "topic" busca dentro de los temas y estanterías de Gutenberg.
+  // "keys": palabras que se buscan en los temas y estanterías de Gutenberg.
   const CATEGORIES = [
-    { slug: 'populares', name: 'Más leídos', em: '⭐', topic: '', c: '#ffd6a5', desc: 'Los libros más descargados.' },
-    { slug: 'novela', name: 'Novela', em: '📖', topic: 'fiction', c: '#bde0fe', desc: 'Novelas y relatos de ficción.' },
-    { slug: 'poesia', name: 'Poesía', em: '🌸', topic: 'poetry', c: '#ffc8dd', desc: 'Versos de los grandes poetas.' },
-    { slug: 'teatro', name: 'Teatro', em: '🎭', topic: 'drama', c: '#cdb4db', desc: 'Comedias, tragedias y obras de teatro.' },
-    { slug: 'cuentos', name: 'Cuentos', em: '🌙', topic: 'short stories', c: '#fdffb6', desc: 'Historias breves para leer de una sentada.' },
-    { slug: 'infantil', name: 'Infantil', em: '🧸', topic: 'children', c: '#caffbf', desc: 'Fábulas y libros para niños.' },
-    { slug: 'historia', name: 'Historia', em: '🏛️', topic: 'history', c: '#e2ece9', desc: 'Historia, crónicas y memorias.' },
-    { slug: 'biografias', name: 'Biografías', em: '👤', topic: 'biography', c: '#ffcfd2', desc: 'Vidas de personajes célebres.' },
-    { slug: 'filosofia', name: 'Filosofía', em: '💭', topic: 'philosophy', c: '#d0d1ff', desc: 'Pensamiento, ensayo y filosofía.' },
-    { slug: 'viajes', name: 'Viajes', em: '🧭', topic: 'travel', c: '#a0e7e5', desc: 'Relatos de viajes y aventuras.' },
+    { slug: 'populares', name: 'Más leídos', em: '⭐', keys: null, c: '#ffd6a5', desc: 'Los libros más descargados.' },
+    { slug: 'novela', name: 'Novela', em: '📖', keys: ['fiction', 'novels', 'romanz'], c: '#bde0fe', desc: 'Novelas y relatos de ficción.' },
+    { slug: 'poesia', name: 'Poesía', em: '🌸', keys: ['poetry', 'poems', 'poesi', 'sonnets'], c: '#ffc8dd', desc: 'Versos de los grandes poetas.' },
+    { slug: 'teatro', name: 'Teatro', em: '🎭', keys: ['drama', 'plays', 'teatro', 'comedies', 'tragedies', 'libretto', 'opera'], c: '#cdb4db', desc: 'Comedias, tragedias y obras de teatro.' },
+    { slug: 'cuentos', name: 'Cuentos', em: '🌙', keys: ['short stories', 'novelle', 'racconti', 'tales'], c: '#fdffb6', desc: 'Historias breves para leer de una sentada.' },
+    { slug: 'infantil', name: 'Infantil', em: '🧸', keys: ['children', 'fairy tales', 'fables', 'juvenile'], c: '#caffbf', desc: 'Fábulas y libros para niños.' },
+    { slug: 'historia', name: 'Historia', em: '🏛️', keys: ['history', 'histor'], c: '#e2ece9', desc: 'Historia, crónicas y memorias.' },
+    { slug: 'biografias', name: 'Biografías', em: '👤', keys: ['biograph', 'memoir', 'autobiograph'], c: '#ffcfd2', desc: 'Vidas de personajes célebres.' },
+    { slug: 'filosofia', name: 'Filosofía', em: '💭', keys: ['philosophy', 'ethics'], c: '#d0d1ff', desc: 'Pensamiento, ensayo y filosofía.' },
+    { slug: 'viajes', name: 'Viajes', em: '🧭', keys: ['travel', 'voyages', 'viaggi'], c: '#a0e7e5', desc: 'Relatos de viajes y aventuras.' },
   ];
 
   // Portadas generadas en tonos pastel
@@ -103,54 +101,48 @@
 
   /* ================= Datos ================= */
 
-  function buildUrl({ topic = '', search = '', page = 1 }) {
-    const p = new URLSearchParams({ languages: S.lang });
-    if (topic) p.set('topic', topic);
-    if (search) p.set('search', search);
-    if (page > 1) p.set('page', page);
-    return `${API}?${p}`;
+  // El catálogo vive en data/<idioma>.json; lo arma GitHub Actions cada semana desde Project Gutenberg.
+  const catalogs = {};
+  function loadCatalog(lang = S.lang) {
+    if (!catalogs[lang]) {
+      catalogs[lang] = fetch(`data/${lang}.json`, { cache: 'no-cache' })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(j => j.books.map(normalize))
+        .catch(e => { delete catalogs[lang]; throw e; });
+    }
+    return catalogs[lang];
   }
 
-  async function fetchBooks(url) {
-    const key = 'pagine.c.' + url;
-    try {
-      const hit = JSON.parse(localStorage.getItem(key) || 'null');
-      if (hit && Date.now() - hit.t < CACHE_HOURS * 3600e3) return hit.d;
-    } catch { /* caché dañada */ }
-    const res = await fetch(url);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const json = await res.json();
-    const data = { count: json.count, next: json.next, books: (json.results || []).map(normalize) };
-    try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d: data })); }
-    catch { Object.keys(localStorage).filter(k => k.startsWith('pagine.c.')).forEach(k => localStorage.removeItem(k)); }
-    return data;
-  }
-
-  // "Pirandello, Luigi" -> "Luigi Pirandello"
-  const niceName = n => { const p = String(n || '').split(', '); return p.length === 2 ? `${p[1]} ${p[0]}` : (n || ''); };
+  const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const GB = 'https://www.gutenberg.org';
 
   function normalize(b) {
-    const f = b.formats || {};
-    const full = (b.title || 'Sin título').replace(/\s+/g, ' ').trim();
+    const full = (b.t || 'Sin título').replace(/\s+/g, ' ').trim();
     const [title, ...rest] = full.split(/[:;]\s/);
     return {
       id: b.id, title: title.trim(), subtitle: rest.join(': ').trim(),
-      authors: (b.authors || []).map(a => ({ name: niceName(a.name), years: a.birth_year || a.death_year ? `${a.birth_year ?? '?'}–${a.death_year ?? '?'}` : '' })),
-      summary: (b.summaries && b.summaries[0]) || '',
-      subjects: [...new Set([...(b.subjects || []), ...(b.bookshelves || [])].map(s => s.replace(/^(Browsing|Category): /, '').split(' -- ')[0].trim()))].slice(0, 6),
-      cover: f['image/jpeg'] || '',
-      epub: f['application/epub+zip'] || '',
-      html: f['text/html'] || f['text/html; charset=utf-8'] || '',
-      downloads: b.download_count || 0,
+      authors: b.a.filter(n => !/^(anonymous|various|unknown)$/i.test(n)).map((name, i) => ({ name, years: i === 0 ? b.y : '' })),
+      summary: '',
+      subjects: [...new Set(b.b.filter(x => !/^IT /.test(x)).concat(b.s))].slice(0, 6),
+      topics: fold([...b.b, ...b.s].join(' | ')),
+      words: fold(full + ' ' + b.a.join(' ')),
+      cover: `${GB}/cache/epub/${b.id}/pg${b.id}.cover.medium.jpg`,
+      epub: `${GB}/ebooks/${b.id}.epub3.images`,
+      html: `${GB}/ebooks/${b.id}.html.images`,
+      downloads: b.d || 0,
     };
   }
 
-  // Máximo 3 pedidos a la vez
-  let running = 0; const waiting = [];
-  const queue = fn => new Promise((resolve, reject) => {
-    const run = () => { running++; fn().then(resolve, reject).finally(() => { running--; waiting.shift()?.(); }); };
-    running < 3 ? run() : waiting.push(run);
-  });
+  const PAGE = 32;
+  async function query({ cat = null, search = '', page = 1 }) {
+    let books = await loadCatalog();
+    if (cat && cat.keys) books = books.filter(b => cat.keys.some(k => b.topics.includes(k)));
+    if (search) {
+      const terms = fold(search).split(/\s+/).filter(Boolean);
+      books = books.filter(b => terms.every(t => b.words.includes(t)));
+    }
+    return { count: books.length, next: books.length > page * PAGE, books: books.slice((page - 1) * PAGE, page * PAGE) };
+  }
 
   /* ================= Componentes ================= */
 
@@ -218,7 +210,7 @@
     const cat = CATEGORIES.find(c => c.slug === section.dataset.slug);
     const row = $('.row', section);
     try {
-      const { books } = await queue(() => fetchBooks(buildUrl({ topic: cat.topic })));
+      const { books } = await query({ cat });
       remember(books);
       if (!books.length) { section.remove(); return; }
       row.innerHTML = books.slice(0, 20).map(bookHTML).join('');
@@ -251,7 +243,7 @@
     setTimeout(() => $('.mobile-search input')?.focus(), 50);
   }
 
-  function renderList({ title, subtitle, topic = '', search = '', slug = null }) {
+  function renderList({ title, subtitle, cat = null, search = '', slug = null }) {
     setTab(search ? 'buscar' : 'categorias');
     view.innerHTML = `
       ${search ? mobileSearch(search) : ''}
@@ -266,7 +258,7 @@
       const token = location.hash;
       more.innerHTML = first ? '' : '<button class="btn" disabled>Cargando…</button>';
       try {
-        const data = await fetchBooks(buildUrl({ topic, search, page }));
+        const data = await query({ cat, search, page });
         if (location.hash !== token) return;
         remember(data.books);
         if (first) {
@@ -340,7 +332,7 @@
         <h2 id="sheetTitle">${esc(b.title)}</h2>
         ${b.subtitle ? `<p class="by" style="margin-bottom:4px">${esc(b.subtitle)}</p>` : ''}
         <p class="by">${authors}</p>
-        <div class="meta"><span>📥 ${b.downloads.toLocaleString('es')} lecturas</span></div>
+        ${b.downloads ? `<div class="meta"><span>📥 ${b.downloads.toLocaleString("es")} descargas este mes</span></div>` : ""}
         ${b.summary ? `<p class="summary">${esc(b.summary)}</p>` : ''}
         ${b.subjects.length ? `<div class="tags">${b.subjects.map(s => `<span class="tag">${esc(s)}</span>`).join('')}</div>` : ''}
         <div class="actions">
@@ -488,7 +480,7 @@
     const [, kind, arg] = location.hash.split('/');
     if (kind === 'c') {
       const cat = CATEGORIES.find(c => c.slug === arg);
-      if (cat) return renderList({ title: `${cat.em} ${cat.name}`, subtitle: cat.desc, topic: cat.topic, slug: cat.slug });
+      if (cat) return renderList({ title: `${cat.em} ${cat.name}`, subtitle: cat.desc, cat, slug: cat.slug });
     }
     if (kind === 's' && arg) {
       const q = decodeURIComponent(arg);
