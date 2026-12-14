@@ -1,0 +1,524 @@
+/* Pagine · catálogo de libros gratis (Project Gutenberg vía Gutendex) */
+(() => {
+  'use strict';
+
+  const API = 'https://gutendex.com/books/';
+  const CACHE_HOURS = 12;
+  const APP_NAME = 'Pagine';
+
+  /* ================= Configuración ================= */
+
+  // Idiomas: por ahora solo italiano; los demás quedan listos para activar.
+  const LANGS = [
+    { code: 'it', label: 'Italiano', flag: '🇮🇹', enabled: true },
+    { code: 'es', label: 'Español', flag: '🇪🇸', enabled: false },
+    { code: 'en', label: 'English', flag: '🇬🇧', enabled: false },
+  ];
+
+  // "topic" busca dentro de los temas y estanterías de Gutenberg.
+  const CATEGORIES = [
+    { slug: 'populares', name: 'Más leídos', em: '⭐', topic: '', c: '#ffd6a5', desc: 'Los libros más descargados.' },
+    { slug: 'novela', name: 'Novela', em: '📖', topic: 'fiction', c: '#bde0fe', desc: 'Novelas y relatos de ficción.' },
+    { slug: 'poesia', name: 'Poesía', em: '🌸', topic: 'poetry', c: '#ffc8dd', desc: 'Versos de los grandes poetas.' },
+    { slug: 'teatro', name: 'Teatro', em: '🎭', topic: 'drama', c: '#cdb4db', desc: 'Comedias, tragedias y obras de teatro.' },
+    { slug: 'cuentos', name: 'Cuentos', em: '🌙', topic: 'short stories', c: '#fdffb6', desc: 'Historias breves para leer de una sentada.' },
+    { slug: 'infantil', name: 'Infantil', em: '🧸', topic: 'children', c: '#caffbf', desc: 'Fábulas y libros para niños.' },
+    { slug: 'historia', name: 'Historia', em: '🏛️', topic: 'history', c: '#e2ece9', desc: 'Historia, crónicas y memorias.' },
+    { slug: 'biografias', name: 'Biografías', em: '👤', topic: 'biography', c: '#ffcfd2', desc: 'Vidas de personajes célebres.' },
+    { slug: 'filosofia', name: 'Filosofía', em: '💭', topic: 'philosophy', c: '#d0d1ff', desc: 'Pensamiento, ensayo y filosofía.' },
+    { slug: 'viajes', name: 'Viajes', em: '🧭', topic: 'travel', c: '#a0e7e5', desc: 'Relatos de viajes y aventuras.' },
+  ];
+
+  // Portadas generadas en tonos pastel
+  const GRADIENTS = [
+    ['#fbe1e8', '#f6c1d1'], ['#e4ddf7', '#c9bcf0'], ['#d2efe2', '#a9dfc7'], ['#fbe1d0', '#f6c4a4'],
+    ['#d6e7f8', '#b0d0f1'], ['#f4ebc6', '#ead893'], ['#e2f0cb', '#c5e1a5'], ['#ffdfd3', '#fec8b8'],
+    ['#dcd3ff', '#bfb2ff'], ['#c7f0ec', '#9fe2da'], ['#f9d5e5', '#eeb4cf'], ['#e8e8f8', '#cfd0ef'],
+  ];
+
+  // Temas (mismas paletas que Mis series): [fondo, tarjeta, tarjeta2, acento, texto, apagado]
+  const PAL = {
+    lavanda:  { n: 'Lavanda',      L: ['#f4f1fb', '#ffffff', '#e4ddf7', '#8a75cf', '#2c2640', '#837b9c'], D: ['#18161f', '#221f2c', '#302b40', '#b9a9f0', '#f1eef8', '#a39cb5'] },
+    rosa:     { n: 'Rosa algodón', L: ['#fdf1f4', '#ffffff', '#f9dbe5', '#d9688f', '#3a2530', '#97798a'], D: ['#1f171b', '#2a1f24', '#3a2a31', '#f2a7bf', '#f6eef1', '#b09aa3'] },
+    menta:    { n: 'Menta',        L: ['#eef8f3', '#ffffff', '#d2efe2', '#3a9a75', '#1f3a30', '#6b9083'], D: ['#141c19', '#1b2622', '#24352e', '#8fdcbc', '#ecf6f1', '#94ada3'] },
+    durazno:  { n: 'Durazno',      L: ['#fdf4ee', '#ffffff', '#fbe1d0', '#d9774a', '#40281b', '#9e8170'], D: ['#1e1814', '#29201b', '#3a2c24', '#f7b892', '#f7efe9', '#b3a194'] },
+    cielo:    { n: 'Cielo',        L: ['#eef5fc', '#ffffff', '#d6e7f8', '#4a8cca', '#1e3045', '#758da6'], D: ['#141a21', '#1b232d', '#25313f', '#9cc6ee', '#edf3f9', '#98a8b8'] },
+    vainilla: { n: 'Vainilla',     L: ['#fcf9ec', '#ffffff', '#f4ebc6', '#a88424', '#3a3220', '#958a66'], D: ['#1c1a13', '#26231a', '#353022', '#e8cf7e', '#f6f2e4', '#ada58c'] },
+    papel:    { n: 'Papel',        L: ['#f7f3ec', '#fffdf9', '#ece4d6', '#9a6b4f', '#33291f', '#8a7d6e'], D: ['#1a1714', '#24201c', '#332d27', '#e0b896', '#f3ede5', '#ab9f92'] },
+  };
+  const SHAPES = { recta: [6, 6, 4], redonda: [18, 14, 12], burbuja: [26, 22, 16] };
+
+  /* ================= Utilidades ================= */
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const view = $('#view');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
+  let toastT;
+  const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); };
+
+  const h2r = h => { h = h.replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&'); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)); };
+  const r2h = a => '#' + a.map(x => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, '0')).join('');
+  const mix = (a, b, t) => r2h(h2r(a).map((x, i) => x + (h2r(b)[i] - x) * t));
+  const lum = h => { const [r, g, b] = h2r(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; };
+  function hsl(h, s, l) { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return r2h([0, 8, 4].map(n => 255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))))); }
+  function hueOf(hex) { const [r, g, b] = h2r(hex).map(v => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; }
+
+  /* ================= Ajustes guardados ================= */
+
+  const S = Object.assign(
+    { palette: 'lavanda', custom: '#9b8ce0', mode: 'sistema', shape: 'redonda', lang: 'it', lock: {} },
+    JSON.parse(localStorage.getItem('pagine.settings') || '{}'));
+  const save = () => localStorage.setItem('pagine.settings', JSON.stringify(S));
+  if (!LANGS.some(l => l.code === S.lang && l.enabled)) S.lang = 'it';
+
+  /* ================= Tema ================= */
+
+  function palette(key) {
+    if (key === 'custom') {
+      const c = S.custom, h = hueOf(c);
+      return { L: [hsl(h, 45, 96), '#ffffff', hsl(h, 50, 89), c, hsl(h, 30, 18), hsl(h, 12, 48)],
+               D: [hsl(h, 15, 10), hsl(h, 15, 14), hsl(h, 15, 20), mix(c, '#ffffff', .45), hsl(h, 20, 94), hsl(h, 10, 64)] };
+    }
+    return PAL[key] || PAL.lavanda;
+  }
+  function themeVars([bg, card, card2, acc, tx, mut], dark) {
+    return { bg, card, card2, acc, tx, mut, on: lum(acc) > .35 ? '#17151c' : '#ffffff',
+      tx2: mix(tx, bg, .18), line: dark ? mix(card, tx, .08) : card2 };
+  }
+  const mqDark = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+  function applyTheme() {
+    const dark = S.mode === 'oscuro' || (S.mode === 'sistema' && mqDark && mqDark.matches);
+    const p = palette(S.palette);
+    const V = { L: themeVars(p.L, false), D: themeVars(p.D, true) };
+    const sh = SHAPES[S.shape] || SHAPES.redonda;
+    [V.L, V.D].forEach(v => { v.rc = sh[0] + 'px'; v.rb = sh[1] + 'px'; v.rp = sh[2] + 'px'; });
+    const v = V[dark ? 'D' : 'L'];
+    for (const k in v) document.documentElement.style.setProperty('--' + k, v[k]);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    $('meta[name="theme-color"]').content = v.bg;
+    try { localStorage.setItem('pagine.themevars', JSON.stringify(V)); } catch { /* sin espacio */ }
+  }
+  mqDark?.addEventListener?.('change', applyTheme);
+
+  /* ================= Datos ================= */
+
+  function buildUrl({ topic = '', search = '', page = 1 }) {
+    const p = new URLSearchParams({ languages: S.lang });
+    if (topic) p.set('topic', topic);
+    if (search) p.set('search', search);
+    if (page > 1) p.set('page', page);
+    return `${API}?${p}`;
+  }
+
+  async function fetchBooks(url) {
+    const key = 'pagine.c.' + url;
+    try {
+      const hit = JSON.parse(localStorage.getItem(key) || 'null');
+      if (hit && Date.now() - hit.t < CACHE_HOURS * 3600e3) return hit.d;
+    } catch { /* caché dañada */ }
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    const data = { count: json.count, next: json.next, books: (json.results || []).map(normalize) };
+    try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d: data })); }
+    catch { Object.keys(localStorage).filter(k => k.startsWith('pagine.c.')).forEach(k => localStorage.removeItem(k)); }
+    return data;
+  }
+
+  // "Pirandello, Luigi" -> "Luigi Pirandello"
+  const niceName = n => { const p = String(n || '').split(', '); return p.length === 2 ? `${p[1]} ${p[0]}` : (n || ''); };
+
+  function normalize(b) {
+    const f = b.formats || {};
+    const full = (b.title || 'Sin título').replace(/\s+/g, ' ').trim();
+    const [title, ...rest] = full.split(/[:;]\s/);
+    return {
+      id: b.id, title: title.trim(), subtitle: rest.join(': ').trim(),
+      authors: (b.authors || []).map(a => ({ name: niceName(a.name), years: a.birth_year || a.death_year ? `${a.birth_year ?? '?'}–${a.death_year ?? '?'}` : '' })),
+      summary: (b.summaries && b.summaries[0]) || '',
+      subjects: [...new Set([...(b.subjects || []), ...(b.bookshelves || [])].map(s => s.replace(/^(Browsing|Category): /, '').split(' -- ')[0].trim()))].slice(0, 6),
+      cover: f['image/jpeg'] || '',
+      epub: f['application/epub+zip'] || '',
+      html: f['text/html'] || f['text/html; charset=utf-8'] || '',
+      downloads: b.download_count || 0,
+    };
+  }
+
+  // Máximo 3 pedidos a la vez
+  let running = 0; const waiting = [];
+  const queue = fn => new Promise((resolve, reject) => {
+    const run = () => { running++; fn().then(resolve, reject).finally(() => { running--; waiting.shift()?.(); }); };
+    running < 3 ? run() : waiting.push(run);
+  });
+
+  /* ================= Componentes ================= */
+
+  function coverHTML(b) {
+    const [a, z] = GRADIENTS[hash(b.title) % GRADIENTS.length];
+    const gen = `<div class="gen-cover" style="--g:linear-gradient(160deg,${a},${z})">
+        <div><div class="t">${esc(b.title)}</div><div class="orn"></div></div>
+        <div class="a">${esc(b.authors[0]?.name || '')}</div></div>`;
+    const img = b.cover ? `<img src="${esc(b.cover)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '';
+    return `<div class="cover">${gen}${img}</div>`;
+  }
+
+  const bookHTML = b => `<button class="book" data-id="${b.id}" aria-label="${esc(b.title)}">
+      ${coverHTML(b)}
+      <span class="title">${esc(b.title)}</span>
+      <span class="author">${esc(b.authors.map(a => a.name).join(', ') || 'Anónimo')}</span>
+    </button>`;
+
+  const skeletons = n => Array.from({ length: n }, () =>
+    `<div class="book skel" aria-hidden="true"><div class="cover"></div><div class="bar"></div><div class="bar short"></div></div>`).join('');
+
+  const bookCache = new Map();
+  const remember = books => books.forEach(b => bookCache.set(String(b.id), b));
+
+  const chipsHTML = active => `<nav class="chips" aria-label="Categorías">${CATEGORIES.map(c =>
+    `<a class="chip ${c.slug === active ? 'on' : ''}" href="#/c/${c.slug}"><span class="em">${c.em}</span>${esc(c.name)}</a>`).join('')}</nav>`;
+
+  const mobileSearch = (q = '') => `<form class="search mobile-search" data-search role="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="search" name="q" value="${esc(q)}" placeholder="Buscar título o autor…" autocomplete="off" aria-label="Buscar"></form>`;
+
+  function setTab(tab) {
+    document.querySelectorAll('[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+  }
+
+  /* ================= Vistas ================= */
+
+  function renderHome() {
+    setTab('inicio');
+    const lang = LANGS.find(l => l.code === S.lang);
+    view.innerHTML = `
+      ${mobileSearch()}
+      <section class="hero">
+        <div>
+          <h1>Clásicos en ${esc(lang.label.toLowerCase())}, gratis para siempre.</h1>
+          <p>Miles de libros de dominio público para leer en tu teléfono, tablet o computadora.</p>
+        </div>
+        <div class="stack" id="heroStack"></div>
+      </section>
+      ${chipsHTML(null)}
+      ${CATEGORIES.map(c => `
+        <section class="shelf" style="--c:${c.c}" data-slug="${c.slug}">
+          <div class="shelf-head"><h2><span class="em">${c.em}</span>${esc(c.name)}</h2><a href="#/c/${c.slug}">Ver todo</a></div>
+          <div class="row">${skeletons(8)}</div>
+        </section>`).join('')}`;
+
+    const io = new IntersectionObserver(entries => entries.forEach(e => {
+      if (!e.isIntersecting) return;
+      io.unobserve(e.target); loadShelf(e.target);
+    }), { rootMargin: '400px 0px' });
+    view.querySelectorAll('.shelf').forEach(s => io.observe(s));
+  }
+
+  async function loadShelf(section) {
+    const cat = CATEGORIES.find(c => c.slug === section.dataset.slug);
+    const row = $('.row', section);
+    try {
+      const { books } = await queue(() => fetchBooks(buildUrl({ topic: cat.topic })));
+      remember(books);
+      if (!books.length) { section.remove(); return; }
+      row.innerHTML = books.slice(0, 20).map(bookHTML).join('');
+      const stack = $('#heroStack');
+      if (cat.slug === 'populares' && stack) {
+        stack.innerHTML = books.slice(0, 3).map((b, i) => coverHTML(b).replace('class="cover"', `class="cover" style="--r:${[-6, 2, 8][i]}deg"`)).join('');
+      }
+    } catch {
+      row.innerHTML = `<p class="notice">No se pudieron cargar estos libros. <button class="btn2" data-retry>Reintentar</button></p>`;
+      $('[data-retry]', row).onclick = () => { row.innerHTML = skeletons(8); loadShelf(section); };
+    }
+  }
+
+  function renderCategories() {
+    setTab('categorias');
+    view.innerHTML = `
+      <div class="page-head"><h1>Categorías</h1><p>Escoge qué te provoca leer hoy.</p></div>
+      <div class="cats">${CATEGORIES.map(c => `
+        <a class="cat" style="--c:${c.c}" href="#/c/${c.slug}">
+          <span class="em">${c.em}</span>
+          <span><b>${esc(c.name)}</b><small>${esc(c.desc)}</small></span>
+        </a>`).join('')}</div>`;
+  }
+
+  function renderSearchPage() {
+    setTab('buscar');
+    view.innerHTML = `${mobileSearch()}
+      <div class="page-head"><h1>Buscar</h1><p>Escribe el título o el autor, por ejemplo “Pinocchio” o “Pirandello”.</p></div>
+      ${chipsHTML(null)}`;
+    setTimeout(() => $('.mobile-search input')?.focus(), 50);
+  }
+
+  function renderList({ title, subtitle, topic = '', search = '', slug = null }) {
+    setTab(search ? 'buscar' : 'categorias');
+    view.innerHTML = `
+      ${search ? mobileSearch(search) : ''}
+      ${chipsHTML(slug)}
+      <div class="page-head"><h1>${esc(title)}</h1><p id="listInfo">${esc(subtitle)}</p></div>
+      <div class="grid" id="grid">${skeletons(12)}</div>
+      <div class="more" id="more"></div>`;
+    const grid = $('#grid'), more = $('#more'), info = $('#listInfo');
+    let page = 1, first = true;
+
+    async function load() {
+      const token = location.hash;
+      more.innerHTML = first ? '' : '<button class="btn" disabled>Cargando…</button>';
+      try {
+        const data = await fetchBooks(buildUrl({ topic, search, page }));
+        if (location.hash !== token) return;
+        remember(data.books);
+        if (first) {
+          grid.innerHTML = '';
+          info.textContent = data.count ? `${subtitle} · ${data.count.toLocaleString('es')} libros` : 'No encontramos libros. Prueba con otra palabra.';
+        }
+        grid.insertAdjacentHTML('beforeend', data.books.map(bookHTML).join(''));
+        first = false;
+        more.innerHTML = data.next ? '<button class="btn">Cargar más libros</button>' : '';
+        if (data.next) $('button', more).onclick = () => { page++; load(); };
+      } catch {
+        if (first) grid.innerHTML = '';
+        more.innerHTML = '<p class="notice">Hubo un problema de conexión. <button class="btn2">Reintentar</button></p>';
+        $('button', more).onclick = load;
+      }
+    }
+    load();
+  }
+
+  async function renderSettings() {
+    setTab('ajustes');
+    const L = S.lock;
+    view.innerHTML = `
+      <div class="page-head"><h1>Ajustes</h1><p>Personaliza la app a tu gusto.</p></div>
+      <div class="settings">
+        <div class="card"><div class="lbl">Color del tema</div>
+          <div class="swg" id="palG">${Object.entries(PAL).map(([k, p]) => `
+            <button class="swb ${S.palette === k ? 'on' : ''}" data-k="${k}"><i style="background:linear-gradient(135deg,${p.L[2]} 50%,${p.L[3]} 50%)"></i>${p.n}</button>`).join('')}
+            <label class="swb ${S.palette === 'custom' ? 'on' : ''}" style="cursor:pointer">
+              <i style="background:${S.palette === 'custom' ? S.custom : 'conic-gradient(#f9a8c9,#c8b6ff,#a8e6cf,#ffd3a5,#a8d8ff,#f9a8c9)'}"></i>Mi color
+              <input type="color" id="custC" value="${S.custom}" style="position:absolute;opacity:0;width:1px;height:1px">
+            </label>
+          </div>
+          <div class="lbl" style="margin-top:18px">Modo</div>
+          <div class="seg" id="modeSeg">${[['claro', '☀️ Claro'], ['oscuro', '🌙 Oscuro'], ['sistema', '📱 Sistema']].map(([k, l]) =>
+            `<button data-m="${k}" class="${S.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+          <div class="lbl" style="margin-top:18px">Forma de las esquinas</div>
+          <div class="seg" id="shapeSeg">${[['recta', '▢ Recta'], ['redonda', '▢ Redonda'], ['burbuja', '◯ Burbuja']].map(([k, l]) =>
+            `<button data-sh="${k}" class="${S.shape === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+          <p class="muted" style="font-size:12.5px;margin:10px 0 0">«Sistema» sigue el modo claro u oscuro de tu dispositivo.</p>
+        </div>
+        <div class="card"><div class="lbl">Idioma de los libros</div>
+          <div class="langrow">${LANGS.map(l => `<button class="chip ${l.code === S.lang ? 'on' : ''}" data-lang="${l.code}" ${l.enabled ? '' : 'disabled'}>
+            ${l.flag} ${l.label}${l.enabled ? '' : ' · pronto'}</button>`).join('')}</div>
+        </div>
+        <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.1</p>
+      </div>`;
+
+    $('#palG').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.palette = b.dataset.k; save(); applyTheme(); renderSettings(); };
+    $('#custC').oninput = e => { S.custom = e.target.value; S.palette = 'custom'; save(); applyTheme(); };
+    $('#custC').onchange = () => renderSettings();
+    $('#modeSeg').onclick = e => { const m = e.target.dataset.m; if (!m) return; S.mode = m; save(); applyTheme(); renderSettings(); };
+    $('#shapeSeg').onclick = e => { const s = e.target.dataset.sh; if (!s) return; S.shape = s; save(); applyTheme(); renderSettings(); };
+    view.querySelector('.langrow').onclick = e => { const b = e.target.closest('[data-lang]'); if (!b || b.disabled) return; S.lang = b.dataset.lang; save(); renderSettings(); };
+    bindSecurity();
+  }
+
+  /* ================= Ficha del libro ================= */
+
+  let lastFocus = null;
+  function openBook(id) {
+    const b = bookCache.get(String(id));
+    if (!b) return;
+    lastFocus = document.activeElement;
+    const authors = b.authors.length ? b.authors.map(a => `${esc(a.name)}${a.years ? ` <small>(${esc(a.years)})</small>` : ''}`).join(', ') : 'Anónimo';
+    $('#sheetCard').innerHTML = `
+      <button class="close" data-close aria-label="Cerrar">×</button>
+      ${coverHTML(b)}
+      <div>
+        <h2 id="sheetTitle">${esc(b.title)}</h2>
+        ${b.subtitle ? `<p class="by" style="margin-bottom:4px">${esc(b.subtitle)}</p>` : ''}
+        <p class="by">${authors}</p>
+        <div class="meta"><span>📥 ${b.downloads.toLocaleString('es')} lecturas</span></div>
+        ${b.summary ? `<p class="summary">${esc(b.summary)}</p>` : ''}
+        ${b.subjects.length ? `<div class="tags">${b.subjects.map(s => `<span class="tag">${esc(s)}</span>`).join('')}</div>` : ''}
+        <div class="actions">
+          ${b.html ? `<a class="btn" href="${esc(b.html)}" target="_blank" rel="noopener">📖 Leer ahora</a>` : ''}
+          ${b.epub ? `<a class="btn2" href="${esc(b.epub)}" target="_blank" rel="noopener">Descargar EPUB</a>` : ''}
+        </div>
+      </div>`;
+    $('#sheet').hidden = false;
+    document.body.style.overflow = 'hidden';
+    $('.close', $('#sheetCard')).focus({ preventScroll: true });
+  }
+  function closeBook() {
+    if ($('#sheet').hidden) return;
+    $('#sheet').hidden = true;
+    document.body.style.overflow = '';
+    lastFocus?.focus?.({ preventScroll: true });
+  }
+
+  /* ================= Bloqueo con PIN y huella ================= */
+
+  let locked = false, hiddenAt = 0, busy = false, fails = 0, waitUntil = 0;
+  const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  const fingerSVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 11v3m-4-5a4 4 0 0 1 8 0v5a4 4 0 0 1-1 2.6M8 9v5c0 2 .8 3.8 2 5M5 8a7 7 0 0 1 14 0v5M5 12v1c0 2.6 1 5 2.6 6.8"/></svg>';
+
+  async function bioAvailable() {
+    try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }
+    catch { return false; }
+  }
+  async function bioRegister() {
+    busy = true;
+    try {
+      const c = await navigator.credentials.create({ publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: APP_NAME },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: APP_NAME, displayName: APP_NAME },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+        timeout: 60000, attestation: 'none' } });
+      return b64(c.rawId);
+    } finally { setTimeout(() => busy = false, 800); }
+  }
+  async function bioCheck() {
+    busy = true;
+    try {
+      await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)),
+        allowCredentials: [{ type: 'public-key', id: unb64(S.lock.cred), transports: ['internal'] }], userVerification: 'required', timeout: 60000 } });
+      return true;
+    } finally { setTimeout(() => busy = false, 800); }
+  }
+
+  function pinPad(el, title, sub, onDone, extra = '') {
+    let v = '';
+    el.innerHTML = `<div class="ptitle">${title}</div><div class="muted" style="font-size:14px;margin-top:4px;text-align:center" id="pSub">${sub}</div>
+      <div class="dots" id="pDots">${'<i></i>'.repeat(4)}</div>
+      <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<span></span><button data-k="0">0</button><button class="x" data-k="del">Borrar</button></div>${extra}`;
+    const dots = () => el.querySelectorAll('#pDots i').forEach((d, i) => d.classList.toggle('f', i < v.length));
+    el.querySelector('.pad').onclick = e => {
+      const k = e.target.dataset.k; if (!k) return;
+      if (k === 'del') v = v.slice(0, -1); else if (v.length < 4) v += k;
+      dots();
+      if (v.length === 4) { const x = v; setTimeout(() => { v = ''; dots(); onDone(x); }, 120); }
+    };
+    return {
+      shake(msg) { const d = el.querySelector('#pDots'); d.classList.remove('shake'); void d.offsetWidth; d.classList.add('shake'); if (msg) el.querySelector('#pSub').textContent = msg; },
+      sub(m) { el.querySelector('#pSub').textContent = m; },
+    };
+  }
+  function askPin(title, sub) {
+    return new Promise(res => {
+      const close = v => { $('#modal').classList.remove('on'); res(v); };
+      $('#modal').classList.add('on');
+      pinPad($('#mbox'), title, sub, p => close(p), '<button class="btn2" id="pCancel" style="margin-top:18px">Cancelar</button>');
+      $('#pCancel').onclick = () => close(null);
+    });
+  }
+  const verifyPin = async p => (await sha(S.lock.salt + p)) === S.lock.pin;
+
+  function showLock() {
+    if (!S.lock.on || !S.lock.pin) { document.documentElement.classList.remove('locked'); return; }
+    locked = true; document.documentElement.classList.add('locked');
+    const el = $('#lock'); el.classList.add('on');
+    const pad = pinPad(el, APP_NAME, 'Ingresa tu PIN', async p => {
+      if (Date.now() < waitUntil) { pad.shake('Espera unos segundos e intenta de nuevo'); return; }
+      if (await verifyPin(p)) { fails = 0; unlock(); }
+      else if (++fails >= 5) { waitUntil = Date.now() + 30000; fails = 0; pad.shake('Demasiados intentos. Espera 30 segundos'); }
+      else pad.shake('PIN incorrecto');
+    }, S.lock.bio && S.lock.cred ? `<button class="bio" id="bioBtn">${fingerSVG}Usar huella / Face ID</button>` : '');
+    el.insertAdjacentHTML('afterbegin', '<img class="lockicon" src="icons/icon.svg" alt="">');
+    const tryBio = async () => { try { if (await bioCheck()) unlock(); } catch { pad.sub('Ingresa tu PIN'); } };
+    if ($('#bioBtn')) { $('#bioBtn').onclick = tryBio; setTimeout(tryBio, 300); }
+  }
+  function unlock() { locked = false; document.documentElement.classList.remove('locked'); $('#lock').classList.remove('on'); $('#lock').innerHTML = ''; }
+  document.addEventListener('visibilitychange', () => {
+    if (busy) return;
+    if (document.hidden) hiddenAt = Date.now();
+    else if (S.lock.on && !locked && hiddenAt && Date.now() - hiddenAt >= (S.lock.after ?? 1) * 60000) showLock();
+  });
+
+  async function bindSecurity() {
+    const L = S.lock, bioOk = await bioAvailable();
+    const body = $('#secBody'); if (!body) return;
+    body.innerHTML = `
+      <button class="setrow" id="sLock"><div><b>Bloquear con PIN</b><small>Pide un PIN de 4 dígitos al abrir la app</small></div><span class="sw ${L.on ? 'on' : ''}"></span></button>
+      ${L.on ? `
+      <button class="setrow" id="sBio" ${bioOk ? '' : 'disabled'}><div><b>Entrar con huella / Face ID</b><small>${bioOk ? 'Entra con tu huella o tu cara; el PIN queda de respaldo' : 'Este dispositivo o navegador no lo permite'}</small></div><span class="sw ${L.bio && L.cred ? 'on' : ''}"></span></button>
+      <div class="setrow"><div><b>Bloquear</b><small>Cuándo pedir el PIN de nuevo</small></div>
+        <select id="sAfter"><option value="0">Al salir de la app</option><option value="1">Después de 1 minuto</option><option value="5">Después de 5 minutos</option></select></div>
+      <button class="setrow" id="sChg"><div><b>Cambiar PIN</b></div><span class="muted">›</span></button>` : ''}`;
+    if ($('#sAfter')) { $('#sAfter').value = String(L.after ?? 1); $('#sAfter').onchange = e => { L.after = +e.target.value; save(); }; }
+    const enableBio = async () => {
+      try { L.cred = await bioRegister(); L.bio = true; save(); toast('✅ Huella activada'); }
+      catch (e) { toast(e.name === 'NotAllowedError' ? 'Se canceló la huella' : 'No se pudo activar la huella aquí'); }
+    };
+    $('#sLock').onclick = async () => {
+      if (!L.on) {
+        const p1 = await askPin('Crea tu PIN', 'Elige 4 números que recuerdes'); if (!p1) return;
+        const p2 = await askPin('Confirma tu PIN', 'Escríbelo otra vez'); if (!p2) return;
+        if (p1 !== p2) { toast('Los PIN no coinciden. Intenta de nuevo.'); return; }
+        L.salt = b64(crypto.getRandomValues(new Uint8Array(12))); L.pin = await sha(L.salt + p1); L.on = true; L.after = 1; save();
+        toast('🔒 Bloqueo activado');
+        if (bioOk) await enableBio();
+      } else {
+        const p = await askPin('Quitar bloqueo', 'Ingresa tu PIN actual'); if (!p) return;
+        if (!(await verifyPin(p))) { toast('PIN incorrecto'); return; }
+        Object.assign(L, { on: false, pin: '', salt: '', bio: false, cred: '' }); save(); toast('Bloqueo desactivado');
+      }
+      bindSecurity();
+    };
+    if ($('#sBio')) $('#sBio').onclick = async () => { if (L.bio && L.cred) { L.bio = false; L.cred = ''; save(); toast('Huella desactivada'); } else await enableBio(); bindSecurity(); };
+    if ($('#sChg')) $('#sChg').onclick = async () => {
+      const o = await askPin('Cambiar PIN', 'Ingresa tu PIN actual'); if (!o) return;
+      if (!(await verifyPin(o))) { toast('PIN incorrecto'); return; }
+      const p1 = await askPin('Nuevo PIN', 'Elige 4 números'); if (!p1) return;
+      const p2 = await askPin('Confirma el nuevo PIN', 'Escríbelo otra vez'); if (!p2) return;
+      if (p1 !== p2) { toast('Los PIN no coinciden'); return; }
+      L.pin = await sha(L.salt + p1); save(); toast('PIN cambiado');
+    };
+  }
+
+  /* ================= Rutas y eventos ================= */
+
+  function route() {
+    closeBook();
+    const [, kind, arg] = location.hash.split('/');
+    if (kind === 'c') {
+      const cat = CATEGORIES.find(c => c.slug === arg);
+      if (cat) return renderList({ title: `${cat.em} ${cat.name}`, subtitle: cat.desc, topic: cat.topic, slug: cat.slug });
+    }
+    if (kind === 's' && arg) {
+      const q = decodeURIComponent(arg);
+      $('#searchInput').value = q;
+      return renderList({ title: `“${q}”`, subtitle: 'Resultados de la búsqueda', search: q });
+    }
+    if (kind === 'categorias') return renderCategories();
+    if (kind === 'buscar') return renderSearchPage();
+    if (kind === 'ajustes') return renderSettings();
+    renderHome();
+  }
+
+  document.addEventListener('click', e => {
+    const book = e.target.closest('.book[data-id]');
+    if (book) { openBook(book.dataset.id); return; }
+    if (e.target.closest('[data-close]')) closeBook();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBook(); });
+  document.addEventListener('submit', e => {
+    const form = e.target.closest('#searchForm, [data-search]');
+    if (!form) return;
+    e.preventDefault();
+    const input = form.querySelector('input');
+    const q = input.value.trim();
+    location.hash = q ? `#/s/${encodeURIComponent(q)}` : '#/';
+    input.blur();
+  });
+  window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+
+  applyTheme();
+  route();
+  showLock();
+})();
