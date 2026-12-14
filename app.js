@@ -133,6 +133,17 @@
     };
   }
 
+  // Libros que ya tienen el texto descargado para el lector
+  let AVAIL = null;
+  const loadAvail = () => AVAIL || (AVAIL = fetch('data/disponibles.json', { cache: 'no-cache' })
+    .then(r => r.ok ? r.json() : []).then(a => new Set(a.map(String))).catch(() => { AVAIL = null; return new Set(); }));
+  async function findBook(id) {
+    if (bookCache.has(String(id))) return bookCache.get(String(id));
+    const b = (await loadCatalog()).find(x => String(x.id) === String(id));
+    if (b) bookCache.set(String(id), b);
+    return b;
+  }
+
   const PAGE = 32;
   const SORTS = [['pop', 'Más leídos'], ['az', 'Título A–Z'], ['autor', 'Autor'], ['nuevos', 'Recién llegados']];
   const byText = k => (a, b) => (a[k] || '').localeCompare(b[k] || '', 'it', { sensitivity: 'base' });
@@ -173,11 +184,16 @@
     return `<div class="cover">${gen}${img}</div>`;
   }
 
-  const bookHTML = b => `<button class="book" data-id="${b.id}" aria-label="${esc(b.title)}">
-      ${coverHTML(b)}
+  const progOf = id => (window.PagineReader ? PagineReader.progress()[id] : null);
+  const bookHTML = (b, showProg) => {
+    const p = showProg && progOf(b.id);
+    const cov = coverHTML(b).replace(/<\/div>$/, p ? `<span class="ptag">${p.done ? '✓' : (p.p || 0) + '%'}</span><span class="pbar"><i style="width:${p.done ? 100 : p.p || 0}%"></i></span></div>` : '</div>');
+    return `<button class="book" data-id="${b.id}" aria-label="${esc(b.title)}">
+      ${cov}
       <span class="title">${esc(b.title)}</span>
       <span class="author">${esc(b.authors.map(a => a.name).join(', ') || 'Anónimo')}</span>
     </button>`;
+  };
 
   const skeletons = n => Array.from({ length: n }, () =>
     `<div class="book skel" aria-hidden="true"><div class="cover"></div><div class="bar"></div><div class="bar short"></div></div>`).join('');
@@ -211,6 +227,10 @@
         <div class="stack" id="heroStack"></div>
       </section>
       ${chipsHTML(null)}
+      <section class="shelf" style="--c:var(--card2)" data-reading hidden>
+        <div class="shelf-head"><h2><span class="em">📖</span>Seguir leyendo</h2></div>
+        <div class="row"></div>
+      </section>
       ${LIB.length ? `
         <section class="shelf" style="--c:var(--card2)" data-lib>
           <div class="shelf-head"><h2><span class="em">💜</span>Mi biblioteca</h2><a href="#/biblioteca">Ver todo</a></div>
@@ -227,6 +247,14 @@
       io.unobserve(e.target); loadShelf(e.target);
     }), { rootMargin: '400px 0px' });
     view.querySelectorAll('.shelf[data-slug]').forEach(s => io.observe(s));
+    const readShelf = $('.shelf[data-reading]');
+    const prog = window.PagineReader ? PagineReader.progress() : {};
+    const reading = Object.entries(prog).filter(([, p]) => !p.done).sort((a, b) => b[1].t - a[1].t).map(([id]) => Number(id)).slice(0, 20);
+    if (reading.length) query({ ids: reading, sort: '' }).then(({ books }) => {
+      if (!books.length) return;
+      remember(books); readShelf.hidden = false;
+      $('.row', readShelf).innerHTML = books.map(b => bookHTML(b, true)).join('');
+    }).catch(() => {});
     const libShelf = $('.shelf[data-lib]');
     if (libShelf) query({ ids: LIB, sort: '' }).then(({ books }) => { remember(books); $('.row', libShelf).innerHTML = books.slice(0, 20).map(bookHTML).join(''); }).catch(() => libShelf.remove());
   }
@@ -343,7 +371,7 @@
             ${l.flag} ${l.label}${l.enabled ? '' : ' · pronto'}</button>`).join('')}</div>
         </div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.4</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.5</p>
       </div>`;
 
     $('#palG').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.palette = b.dataset.k; save(); applyTheme(); renderSettings(); };
@@ -376,11 +404,17 @@
         ${b.subjects.length ? `<div class="tags">${b.subjects.map(s => `<span class="tag">${esc(s)}</span>`).join('')}</div>` : ''}
         <div class="actions">
           <button class="btn2 save ${inLib(b.id) ? 'on' : ''}" data-save="${b.id}">${inLib(b.id) ? '💜 Guardado' : '🤍 Guardar'}</button>
-          ${b.html ? `<a class="btn" href="${esc(b.html)}" target="_blank" rel="noopener">📖 Leer ahora</a>` : ''}
+          <span data-readbtn="${b.id}"><a class="btn" href="${esc(b.html)}" target="_blank" rel="noopener">📖 Leer en Gutenberg</a></span>
           ${b.epub ? `<a class="btn2" href="${esc(b.epub)}" target="_blank" rel="noopener">Descargar EPUB</a>` : ''}
         </div>
       </div>`;
     $('#sheet').hidden = false;
+    loadAvail().then(set => {
+      const slot = $(`[data-readbtn="${b.id}"]`);
+      if (!slot || !set.has(String(b.id))) return;
+      const p = progOf(b.id);
+      slot.innerHTML = `<a class="btn" href="#/leer/${b.id}">📖 ${p && !p.done && p.p ? `Seguir leyendo · ${p.p}%` : 'Leer ahora'}</a>`;
+    });
     document.body.style.overflow = 'hidden';
     $('.close', $('#sheetCard')).focus({ preventScroll: true });
   }
@@ -528,6 +562,14 @@
       $('#searchInput').value = q;
       return renderList({ title: `“${q}”`, subtitle: 'Resultados de la búsqueda', search: q });
     }
+    if (kind === 'leer' && arg) {
+      findBook(arg).then(b => {
+        if (!b) { location.hash = '#/'; return; }
+        PagineReader.open(b.id, b, { toast, onClose: () => { navCount > 0 ? history.back() : (location.hash = '#/'); } });
+      });
+      return;
+    }
+    if (PagineReader.isOpen()) PagineReader.close(true);
     if (kind === 'a' && arg) {
       const name = decodeURIComponent(arg);
       return renderList({ title: name, subtitle: 'Todos sus libros', author: name });
@@ -557,7 +599,12 @@
     location.hash = q ? `#/s/${encodeURIComponent(q)}` : '#/';
     input.blur();
   });
-  window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+  let navCount = 0;
+  window.addEventListener('hashchange', () => {
+    navCount++;
+    route(); if (!location.hash.startsWith('#/leer/')) window.scrollTo(0, 0);
+  });
+  PagineReader.bind();
 
   applyTheme();
   route();
