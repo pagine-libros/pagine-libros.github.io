@@ -21,7 +21,7 @@
     { slug: 'teatro', name: 'Teatro', em: '🎭', keys: ['drama', 'plays', 'teatro', 'comedies', 'tragedies', 'libretto', 'opera'], c: '#cdb4db', desc: 'Comedias, tragedias y obras de teatro.' },
     { slug: 'cuentos', name: 'Cuentos', em: '🌙', keys: ['short stories', 'novelle', 'racconti', 'tales'], c: '#fdffb6', desc: 'Historias breves para leer de una sentada.' },
     { slug: 'infantil', name: 'Infantil', em: '🧸', keys: ['children', 'fairy tales', 'fables', 'juvenile'], c: '#caffbf', desc: 'Fábulas y libros para niños.' },
-    { slug: 'historia', name: 'Historia', em: '🏛️', keys: ['history', 'histor'], c: '#e2ece9', desc: 'Historia, crónicas y memorias.' },
+    { slug: 'historia', name: 'Historia', em: '🏛️', keys: ['history', 'storia'], c: '#e2ece9', desc: 'Historia, crónicas y memorias.' },
     { slug: 'biografias', name: 'Biografías', em: '👤', keys: ['biograph', 'memoir', 'autobiograph'], c: '#ffcfd2', desc: 'Vidas de personajes célebres.' },
     { slug: 'filosofia', name: 'Filosofía', em: '💭', keys: ['philosophy', 'ethics'], c: '#d0d1ff', desc: 'Pensamiento, ensayo y filosofía.' },
     { slug: 'viajes', name: 'Viajes', em: '🧭', keys: ['travel', 'voyages', 'viaggi'], c: '#a0e7e5', desc: 'Relatos de viajes y aventuras.' },
