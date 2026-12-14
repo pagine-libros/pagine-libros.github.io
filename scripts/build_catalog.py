@@ -40,6 +40,50 @@ def years(raw):
     return f"{m.group(1)}–{m.group(2)}" if m else ""
 
 
+COVER_URL = "https://www.gutenberg.org/cache/epub/{id}/pg{id}.cover.small.jpg"
+
+
+def is_generated_cover(bid):
+    """True si la portada es la genérica que Gutenberg crea (franja blanca arriba y figuras de colores fuertes).
+
+    Esas portadas no combinan con el diseño pastel, así que la app usa la suya.
+    """
+    from PIL import Image  # pip install pillow
+    try:
+        with urllib.request.urlopen(urllib.request.Request(COVER_URL.format(id=bid), headers=UA), timeout=60) as r:
+            img = Image.open(io.BytesIO(r.read())).convert("RGB")
+    except Exception:  # noqa: BLE001
+        return True  # sin portada: usar la pastel
+    w, h = img.size
+    px = img.load()
+    top = tn = sat = n = 0
+    for y in range(h):
+        for x in range(w):
+            r, g, b = px[x, y]
+            if y < h * 0.25:
+                top += (r + g + b) / 3
+                tn += 1
+            else:
+                sat += max(r, g, b) - min(r, g, b)
+                n += 1
+    return top / tn > 200 and sat / n > 110
+
+
+def cover_flags(ids, lang):
+    path = f"data/covers_{lang}.json"
+    known = json.load(open(path)) if os.path.exists(path) else {}
+    todo = [i for i in ids if str(i) not in known]
+    print(f"  revisando {len(todo)} portadas nuevas")
+    for k, i in enumerate(todo):
+        known[str(i)] = 1 if is_generated_cover(i) else 0
+        if k % 100 == 99:
+            print(f"  ... {k + 1}")
+        time.sleep(0.15)
+    with open(path, "w") as fh:
+        json.dump(known, fh, separators=(",", ":"))
+    return known
+
+
 def top_downloads(lang, pages=12):
     """Devuelve {id: descargas} de los libros más descargados del idioma."""
     out = {}
@@ -81,6 +125,10 @@ def main():
                 "d": dl.get(bid, 0),
                 "f": r.get("Issued", "")[:4],
             })
+        gen = cover_flags([b["id"] for b in books], lang)
+        for b in books:
+            if gen.get(str(b["id"])):
+                b["g"] = 1
         # Más descargados primero; después los más recientes en Gutenberg
         books.sort(key=lambda b: (-b["d"], -b["id"]))
         with open(f"data/{lang}.json", "w", encoding="utf-8") as fh:

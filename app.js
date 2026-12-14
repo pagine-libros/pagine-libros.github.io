@@ -126,7 +126,7 @@
       subjects: [...new Set(b.b.filter(x => !/^IT /.test(x)).concat(b.s))].slice(0, 6),
       topics: fold([...b.b, ...b.s].join(' | ')),
       words: fold(full + ' ' + b.a.join(' ')),
-      cover: `${GB}/cache/epub/${b.id}/pg${b.id}.cover.medium.jpg`,
+      cover: b.g ? '' : `${GB}/cache/epub/${b.id}/pg${b.id}.cover.medium.jpg`,
       epub: `${GB}/ebooks/${b.id}.epub3.images`,
       html: `${GB}/ebooks/${b.id}.html.images`,
       downloads: b.d || 0,
@@ -151,7 +151,7 @@
     const gen = `<div class="gen-cover" style="--g:linear-gradient(160deg,${a},${z})">
         <div><div class="t">${esc(b.title)}</div><div class="orn"></div></div>
         <div class="a">${esc(b.authors[0]?.name || '')}</div></div>`;
-    const img = b.cover ? `<img src="${esc(b.cover)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '';
+    const img = b.cover && !S.pastelCovers ? `<img src="${esc(b.cover)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '';
     return `<div class="cover">${gen}${img}</div>`;
   }
 
@@ -300,12 +300,15 @@
             `<button data-sh="${k}" class="${S.shape === k ? 'on' : ''}">${l}</button>`).join('')}</div>
           <p class="muted" style="font-size:12.5px;margin:10px 0 0">«Sistema» sigue el modo claro u oscuro de tu dispositivo.</p>
         </div>
+        <div class="card"><div class="lbl">Portadas</div>
+          <button class="setrow" id="sCovers"><div><b>Siempre portadas pastel</b><small>Usa las portadas de colores de la app en vez de las originales de cada libro</small></div><span class="sw ${S.pastelCovers ? 'on' : ''}"></span></button>
+        </div>
         <div class="card"><div class="lbl">Idioma de los libros</div>
           <div class="langrow">${LANGS.map(l => `<button class="chip ${l.code === S.lang ? 'on' : ''}" data-lang="${l.code}" ${l.enabled ? '' : 'disabled'}>
             ${l.flag} ${l.label}${l.enabled ? '' : ' · pronto'}</button>`).join('')}</div>
         </div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.2</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.3</p>
       </div>`;
 
     $('#palG').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.palette = b.dataset.k; save(); applyTheme(); renderSettings(); };
@@ -314,6 +317,7 @@
     $('#modeSeg').onclick = e => { const m = e.target.dataset.m; if (!m) return; S.mode = m; save(); applyTheme(); renderSettings(); };
     $('#shapeSeg').onclick = e => { const s = e.target.dataset.sh; if (!s) return; S.shape = s; save(); applyTheme(); renderSettings(); };
     view.querySelector('.langrow').onclick = e => { const b = e.target.closest('[data-lang]'); if (!b || b.disabled) return; S.lang = b.dataset.lang; save(); renderSettings(); };
+    $('#sCovers').onclick = () => { S.pastelCovers = !S.pastelCovers; save(); renderSettings(); };
     bindSecurity();
   }
 
