@@ -257,3 +257,25 @@ html.locked body > *:not(#lock):not(#toast):not(#modal) { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .row > .notice { grid-column: span 3; margin: 0; }
+
+/* ---------- Paso 2: orden, autores, biblioteca ---------- */
+.sortbar { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 10px var(--pad) 0; }
+.sortbar::-webkit-scrollbar { display: none; }
+.sortbar[hidden] { display: none; }
+.sortbar button { flex-shrink: 0; font-size: 13px; font-weight: 700; padding: 7px 13px; border-radius: 999px; color: var(--mut); border: 1.5px solid var(--card2); }
+.sortbar button.on { background: var(--card2); color: var(--tx); border-color: var(--card2); }
+.sheet-card .by a { color: var(--acc); font-weight: 800; text-decoration: none; }
+.sheet-card .by a:hover { text-decoration: underline; }
+.save.on { background: color-mix(in srgb, var(--acc) 22%, var(--card)); }
+@media (max-width: 760px) {
+  .bottomnav a { font-size: 10.5px; }
+  .bottomnav svg { width: 42px; padding: 3px 10px; }
+}
+/* Plegables y teléfonos muy angostos (por ejemplo, la pantalla de afuera de un Galaxy Fold) */
+@media (max-width: 360px) {
+  :root { --cover-w: 104px; --pad: 12px; }
+  .grid { grid-template-columns: repeat(2, 1fr); }
+  .hero h1 { font-size: 22px; }
+  .bottomnav span { font-size: 9.5px; }
+  .bottomnav svg { width: 36px; padding: 3px 8px; }
+}

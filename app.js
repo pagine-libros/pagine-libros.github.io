@@ -134,14 +134,32 @@
   }
 
   const PAGE = 32;
-  async function query({ cat = null, search = '', page = 1 }) {
+  const SORTS = [['pop', 'Más leídos'], ['az', 'Título A–Z'], ['autor', 'Autor'], ['nuevos', 'Recién llegados']];
+  const byText = k => (a, b) => (a[k] || '').localeCompare(b[k] || '', 'it', { sensitivity: 'base' });
+  async function query({ cat = null, search = '', author = '', ids = null, sort = 'pop', page = 1 }) {
     let books = await loadCatalog();
+    if (ids) { const pos = new Map(ids.map((id, i) => [String(id), i])); books = books.filter(b => pos.has(String(b.id))).sort((a, b) => pos.get(String(a.id)) - pos.get(String(b.id))); }
+    if (author) books = books.filter(b => b.authors.some(a => a.name === author));
     if (cat && cat.keys) books = books.filter(b => cat.keys.some(k => b.topics.includes(k)));
     if (search) {
       const terms = fold(search).split(/\s+/).filter(Boolean);
       books = books.filter(b => terms.every(t => b.words.includes(t)));
     }
+    if (sort === 'az') books = [...books].sort(byText('title'));
+    else if (sort === 'autor') books = [...books].sort((a, b) => (a.authors[0]?.name || 'zzz').localeCompare(b.authors[0]?.name || 'zzz', 'it') || byText('title')(a, b));
+    else if (sort === 'nuevos') books = [...books].sort((a, b) => b.id - a.id);
     return { count: books.length, next: books.length > page * PAGE, books: books.slice((page - 1) * PAGE, page * PAGE) };
+  }
+
+  /* ================= Mi biblioteca ================= */
+  let LIB = JSON.parse(localStorage.getItem('pagine.lib') || '[]');
+  const inLib = id => LIB.includes(Number(id));
+  function toggleLib(id) {
+    id = Number(id);
+    LIB = inLib(id) ? LIB.filter(x => x !== id) : [id, ...LIB];
+    localStorage.setItem('pagine.lib', JSON.stringify(LIB));
+    toast(inLib(id) ? '💜 Guardado en Mi biblioteca' : 'Quitado de Mi biblioteca');
+    return inLib(id);
   }
 
   /* ================= Componentes ================= */
@@ -193,6 +211,11 @@
         <div class="stack" id="heroStack"></div>
       </section>
       ${chipsHTML(null)}
+      ${LIB.length ? `
+        <section class="shelf" style="--c:var(--card2)" data-lib>
+          <div class="shelf-head"><h2><span class="em">💜</span>Mi biblioteca</h2><a href="#/biblioteca">Ver todo</a></div>
+          <div class="row">${skeletons(Math.min(LIB.length, 8))}</div>
+        </section>` : ''}
       ${CATEGORIES.map(c => `
         <section class="shelf" style="--c:${c.c}" data-slug="${c.slug}">
           <div class="shelf-head"><h2><span class="em">${c.em}</span>${esc(c.name)}</h2><a href="#/c/${c.slug}">Ver todo</a></div>
@@ -203,7 +226,9 @@
       if (!e.isIntersecting) return;
       io.unobserve(e.target); loadShelf(e.target);
     }), { rootMargin: '400px 0px' });
-    view.querySelectorAll('.shelf').forEach(s => io.observe(s));
+    view.querySelectorAll('.shelf[data-slug]').forEach(s => io.observe(s));
+    const libShelf = $('.shelf[data-lib]');
+    if (libShelf) query({ ids: LIB, sort: '' }).then(({ books }) => { remember(books); $('.row', libShelf).innerHTML = books.slice(0, 20).map(bookHTML).join(''); }).catch(() => libShelf.remove());
   }
 
   async function loadShelf(section) {
@@ -243,27 +268,37 @@
     setTimeout(() => $('.mobile-search input')?.focus(), 50);
   }
 
-  function renderList({ title, subtitle, cat = null, search = '', slug = null }) {
-    setTab(search ? 'buscar' : 'categorias');
+  function renderList({ title, subtitle, cat = null, search = '', author = '', lib = false, slug = null, empty = 'No encontramos libros. Prueba con otra palabra.' }) {
+    setTab(lib ? 'biblioteca' : search ? 'buscar' : author ? '' : 'categorias');
+    let sort = lib ? 'mine' : (sessionStorage.getItem('pagine.sort') || 'pop');
+    const sorts = lib ? [['mine', 'Guardados'], ...SORTS.slice(1)] : SORTS;
     view.innerHTML = `
       ${search ? mobileSearch(search) : ''}
-      ${chipsHTML(slug)}
+      ${lib || author ? '' : chipsHTML(slug)}
       <div class="page-head"><h1>${esc(title)}</h1><p id="listInfo">${esc(subtitle)}</p></div>
+      <div class="sortbar" id="sortbar" role="group" aria-label="Ordenar">${sorts.map(([k, l]) => `<button data-sort="${k}" class="${k === sort ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="grid" id="grid">${skeletons(12)}</div>
       <div class="more" id="more"></div>`;
     const grid = $('#grid'), more = $('#more'), info = $('#listInfo');
     let page = 1, first = true;
+    $('#sortbar').onclick = e => {
+      const k = e.target.dataset.sort; if (!k || k === sort) return;
+      sort = k; if (!lib) sessionStorage.setItem('pagine.sort', k);
+      $('#sortbar').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.sort === k));
+      page = 1; first = true; grid.innerHTML = skeletons(12); load();
+    };
 
     async function load() {
       const token = location.hash;
       more.innerHTML = first ? '' : '<button class="btn" disabled>Cargando…</button>';
       try {
-        const data = await query({ cat, search, page });
+        const data = await query({ cat, search, author, ids: lib ? LIB : null, sort: sort === 'mine' ? '' : sort, page });
         if (location.hash !== token) return;
         remember(data.books);
         if (first) {
           grid.innerHTML = '';
-          info.textContent = data.count ? `${subtitle} · ${data.count.toLocaleString('es')} libros` : 'No encontramos libros. Prueba con otra palabra.';
+          info.textContent = data.count ? `${subtitle} · ${data.count.toLocaleString('es')} ${data.count === 1 ? 'libro' : 'libros'}` : empty;
+          $('#sortbar').hidden = data.count < 2;
         }
         grid.insertAdjacentHTML('beforeend', data.books.map(bookHTML).join(''));
         first = false;
@@ -308,7 +343,7 @@
             ${l.flag} ${l.label}${l.enabled ? '' : ' · pronto'}</button>`).join('')}</div>
         </div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.3</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.4</p>
       </div>`;
 
     $('#palG').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.palette = b.dataset.k; save(); applyTheme(); renderSettings(); };
@@ -328,7 +363,7 @@
     const b = bookCache.get(String(id));
     if (!b) return;
     lastFocus = document.activeElement;
-    const authors = b.authors.length ? b.authors.map(a => `${esc(a.name)}${a.years ? ` <small>(${esc(a.years)})</small>` : ''}`).join(', ') : 'Anónimo';
+    const authors = b.authors.length ? b.authors.map(a => `<a href="#/a/${encodeURIComponent(a.name)}">${esc(a.name)}</a>${a.years ? ` <small>(${esc(a.years)})</small>` : ''}`).join(', ') : 'Anónimo';
     $('#sheetCard').innerHTML = `
       <button class="close" data-close aria-label="Cerrar">×</button>
       ${coverHTML(b)}
@@ -340,6 +375,7 @@
         ${b.summary ? `<p class="summary">${esc(b.summary)}</p>` : ''}
         ${b.subjects.length ? `<div class="tags">${b.subjects.map(s => `<span class="tag">${esc(s)}</span>`).join('')}</div>` : ''}
         <div class="actions">
+          <button class="btn2 save ${inLib(b.id) ? 'on' : ''}" data-save="${b.id}">${inLib(b.id) ? '💜 Guardado' : '🤍 Guardar'}</button>
           ${b.html ? `<a class="btn" href="${esc(b.html)}" target="_blank" rel="noopener">📖 Leer ahora</a>` : ''}
           ${b.epub ? `<a class="btn2" href="${esc(b.epub)}" target="_blank" rel="noopener">Descargar EPUB</a>` : ''}
         </div>
@@ -352,6 +388,7 @@
     if ($('#sheet').hidden) return;
     $('#sheet').hidden = true;
     document.body.style.overflow = '';
+    if (location.hash === '#/biblioteca') route();
     lastFocus?.focus?.({ preventScroll: true });
   }
 
@@ -491,6 +528,12 @@
       $('#searchInput').value = q;
       return renderList({ title: `“${q}”`, subtitle: 'Resultados de la búsqueda', search: q });
     }
+    if (kind === 'a' && arg) {
+      const name = decodeURIComponent(arg);
+      return renderList({ title: name, subtitle: 'Todos sus libros', author: name });
+    }
+    if (kind === 'biblioteca') return renderList({ title: '💜 Mi biblioteca', subtitle: 'Libros que guardaste', lib: true,
+      empty: 'Todavía no guardaste libros. Abre uno y toca «🤍 Guardar» para tenerlo aquí.' });
     if (kind === 'categorias') return renderCategories();
     if (kind === 'buscar') return renderSearchPage();
     if (kind === 'ajustes') return renderSettings();
@@ -500,6 +543,8 @@
   document.addEventListener('click', e => {
     const book = e.target.closest('.book[data-id]');
     if (book) { openBook(book.dataset.id); return; }
+    const sv = e.target.closest('[data-save]');
+    if (sv) { const on = toggleLib(sv.dataset.save); sv.classList.toggle('on', on); sv.textContent = on ? '💜 Guardado' : '🤍 Guardar'; return; }
     if (e.target.closest('[data-close]')) closeBook();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBook(); });
