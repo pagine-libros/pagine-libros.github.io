@@ -4,7 +4,7 @@ Descarga pg_catalog.csv (lista oficial de todos los libros) y la página de
 "más descargados" por idioma, y escribe data/<idioma>.json.
 Lo corre GitHub Actions cada semana; no hace falta tocarlo a mano.
 """
-import csv, io, json, re, sys, time, urllib.request, html
+import csv, html, io, json, os, re, sys, time, urllib.request
 
 LANGS = ["it"]  # agregar "es", "en" cuando se activen en la app
 CSV_URL = "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv"
@@ -55,6 +55,7 @@ def top_downloads(lang, pages=12):
 
 
 def main():
+    os.makedirs("data", exist_ok=True)
     rows = list(csv.DictReader(io.StringIO(get(CSV_URL))))
     print(f"{len(rows)} filas en el catálogo")
     for lang in LANGS:
