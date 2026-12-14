@@ -184,6 +184,19 @@
     return `<div class="cover">${gen}${img}</div>`;
   }
 
+  function ago(t) {
+    if (!t) return '';
+    const m = (Date.now() - t) / 60000;
+    if (m < 2) return 'ahora mismo';
+    if (m < 60) return `hace ${Math.round(m)} min`;
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    if (t >= d0.getTime()) return `hoy, hace ${Math.round(m / 60)} h`;
+    if (t >= d0.getTime() - 864e5) return 'ayer';
+    const d = Math.ceil((d0.getTime() - t) / 864e5);
+    return d < 31 ? `hace ${d} días` : new Date(t).toLocaleDateString('es', { day: 'numeric', month: 'short' });
+  }
+  const fmtMin = m => m >= 60 ? `≈ ${Math.floor(m / 60)} h ${Math.round(m % 60)} min` : `≈ ${Math.max(1, Math.round(m))} min`;
+
   const progOf = id => (window.PagineReader ? PagineReader.progress()[id] : null);
   const bookHTML = (b, showProg) => {
     const p = showProg && progOf(b.id);
@@ -219,6 +232,7 @@
     const lang = LANGS.find(l => l.code === S.lang);
     view.innerHTML = `
       ${mobileSearch()}
+      <section class="continue" id="continueCard" hidden></section>
       <section class="hero">
         <div>
           <h1>Clásicos en ${esc(lang.label.toLowerCase())}, gratis para siempre.</h1>
@@ -252,8 +266,27 @@
     const reading = Object.entries(prog).filter(([, p]) => !p.done).sort((a, b) => b[1].t - a[1].t).map(([id]) => Number(id)).slice(0, 20);
     if (reading.length) query({ ids: reading, sort: '' }).then(({ books }) => {
       if (!books.length) return;
-      remember(books); readShelf.hidden = false;
-      $('.row', readShelf).innerHTML = books.map(b => bookHTML(b, true)).join('');
+      remember(books);
+      const [first, ...rest] = books;
+      const p = prog[first.id];
+      const st = PagineReader.stats;
+      const card = $('#continueCard');
+      card.hidden = false;
+      card.innerHTML = `
+        <button class="book cc-cover" data-id="${first.id}" aria-label="${esc(first.title)}">${bookHTML(first, true).match(/<div class="cover">[\s\S]*?<\/div>(?=\s*<span class="title">)/)[0]}</button>
+        <div class="cc-body">
+          <small class="cc-k">Continuar leyendo · ${esc(ago(p.t))}</small>
+          <h2>${esc(first.title)}</h2>
+          <p class="cc-a">${esc(first.authors.map(a => a.name).join(', ') || 'Anónimo')}</p>
+          <div class="cc-bar"><i style="width:${p.p || 0}%"></i></div>
+          <p class="cc-meta"><b>${p.p || 0}%</b>${p.n ? ` · Capítulo ${p.ch + 1} de ${p.n}` : ''}${p.ct ? ` · <span>${esc(p.ct)}</span>` : ''}</p>
+          <p class="cc-meta">${p.left ? `⏳ ${fmtMin(p.left)} para terminar` : ''}${st.minutesToday() ? ` · 📅 Hoy ${st.minutesToday()} min` : ''}${st.streak() > 1 ? ` · 🔥 ${st.streak()} días seguidos` : ''}</p>
+          <a class="btn" href="#/leer/${first.id}">📖 Seguir leyendo</a>
+        </div>`;
+      if (rest.length) {
+        readShelf.hidden = false;
+        $('.row', readShelf).innerHTML = rest.map(b => bookHTML(b, true).replace('</button>', `<span class="ago">${esc(ago(prog[b.id].t))}</span></button>`)).join('');
+      }
     }).catch(() => {});
     const libShelf = $('.shelf[data-lib]');
     if (libShelf) query({ ids: LIB, sort: '' }).then(({ books }) => { remember(books); $('.row', libShelf).innerHTML = books.slice(0, 20).map(bookHTML).join(''); }).catch(() => libShelf.remove());
@@ -299,16 +332,32 @@
   function renderList({ title, subtitle, cat = null, search = '', author = '', lib = false, slug = null, empty = 'No encontramos libros. Prueba con otra palabra.' }) {
     setTab(lib ? 'biblioteca' : search ? 'buscar' : author ? '' : 'categorias');
     let sort = lib ? 'mine' : (sessionStorage.getItem('pagine.sort') || 'pop');
-    const sorts = lib ? [['mine', 'Guardados'], ...SORTS.slice(1)] : SORTS;
+    const sorts = lib ? [['mine', 'Recientes'], ...SORTS.slice(1)] : SORTS;
+    let lf = sessionStorage.getItem('pagine.libf') || 'todos';
+    const libIds = () => {
+      const pr = PagineReader.progress();
+      const started = Object.entries(pr).sort((a, b) => b[1].t - a[1].t).map(([id]) => Number(id));
+      if (lf === 'leyendo') return started.filter(id => !pr[id].done);
+      if (lf === 'terminados') return started.filter(id => pr[id].done);
+      if (lf === 'porleer') return LIB.filter(id => !pr[id]);
+      return [...new Set([...started, ...LIB])];
+    };
     view.innerHTML = `
       ${search ? mobileSearch(search) : ''}
-      ${lib || author ? '' : chipsHTML(slug)}
+      ${lib ? libTabs('libros') : author ? '' : chipsHTML(slug)}
       <div class="page-head"><h1>${esc(title)}</h1><p id="listInfo">${esc(subtitle)}</p></div>
+      ${lib ? `<div class="chips libf" id="libf">${[['todos', 'Todos'], ['leyendo', '📖 Leyendo'], ['porleer', '🔖 Por leer'], ['terminados', '✓ Terminados']].map(([k, l]) => `<button class="chip ${k === lf ? 'on' : ''}" data-lf="${k}">${l}</button>`).join('')}</div>` : ''}
       <div class="sortbar" id="sortbar" role="group" aria-label="Ordenar">${sorts.map(([k, l]) => `<button data-sort="${k}" class="${k === sort ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="grid" id="grid">${skeletons(12)}</div>
       <div class="more" id="more"></div>`;
     const grid = $('#grid'), more = $('#more'), info = $('#listInfo');
     let page = 1, first = true;
+    if (lib) $('#libf').onclick = e => {
+      const k = e.target.closest('[data-lf]')?.dataset.lf; if (!k || k === lf) return;
+      lf = k; sessionStorage.setItem('pagine.libf', k);
+      $('#libf').querySelectorAll('[data-lf]').forEach(b => b.classList.toggle('on', b.dataset.lf === k));
+      page = 1; first = true; grid.innerHTML = skeletons(6); load();
+    };
     $('#sortbar').onclick = e => {
       const k = e.target.dataset.sort; if (!k || k === sort) return;
       sort = k; if (!lib) sessionStorage.setItem('pagine.sort', k);
@@ -320,7 +369,7 @@
       const token = location.hash;
       more.innerHTML = first ? '' : '<button class="btn" disabled>Cargando…</button>';
       try {
-        const data = await query({ cat, search, author, ids: lib ? LIB : null, sort: sort === 'mine' ? '' : sort, page });
+        const data = await query({ cat, search, author, ids: lib ? libIds() : null, sort: sort === 'mine' ? '' : sort, page });
         if (location.hash !== token) return;
         remember(data.books);
         if (first) {
@@ -328,7 +377,7 @@
           info.textContent = data.count ? `${subtitle} · ${data.count.toLocaleString('es')} ${data.count === 1 ? 'libro' : 'libros'}` : empty;
           $('#sortbar').hidden = data.count < 2;
         }
-        grid.insertAdjacentHTML('beforeend', data.books.map(bookHTML).join(''));
+        grid.insertAdjacentHTML('beforeend', data.books.map(b => bookHTML(b, lib)).join(''));
         first = false;
         more.innerHTML = data.next ? '<button class="btn">Cargar más libros</button>' : '';
         if (data.next) $('button', more).onclick = () => { page++; load(); };
@@ -339,6 +388,28 @@
       }
     }
     load();
+  }
+
+  const libTabs = on => `<nav class="libtabs"><a href="#/biblioteca" class="${on === 'libros' ? 'on' : ''}">📚 Libros</a><a href="#/palabras" class="${on === 'palabras' ? 'on' : ''}">⭐ Mis palabras (${PagineReader.words.all().length})</a></nav>`;
+
+  function renderWords() {
+    setTab('biblioteca');
+    const W = PagineReader.words.all();
+    view.innerHTML = `${libTabs('palabras')}
+      <div class="page-head"><h1>⭐ Mis palabras</h1><p>${W.length ? `${W.length} ${W.length === 1 ? 'palabra guardada' : 'palabras guardadas'}` : 'Mientras lees, toca una palabra y elige «☆ Guardar palabra» para repasarla aquí.'}</p></div>
+      <div class="words">${W.map(x => `
+        <div class="wcard" data-w="${esc(x.w)}">
+          <b>${esc(x.w)}</b>
+          <div class="wbtns"><button data-say aria-label="Escuchar">🔊</button><button data-del aria-label="Quitar">🗑️</button></div>
+          <span class="tr">${esc(x.tr || '—')}</span>
+          ${x.s ? `<span class="ctx">«${esc(x.s.length > 220 ? x.s.slice(0, 220) + '…' : x.s)}»</span>` : ''}
+          ${x.title ? `<span class="src">De <a href="#/leer/${x.book}">${esc(x.title)}</a></span>` : ''}
+        </div>`).join('')}</div>`;
+    view.querySelector('.words').onclick = e => {
+      const card = e.target.closest('.wcard'); if (!card) return;
+      if (e.target.closest('[data-say]')) PagineReader.say(card.dataset.w);
+      if (e.target.closest('[data-del]')) { PagineReader.words.remove(card.dataset.w); renderWords(); }
+    };
   }
 
   async function renderSettings() {
@@ -371,7 +442,7 @@
             ${l.flag} ${l.label}${l.enabled ? '' : ' · pronto'}</button>`).join('')}</div>
         </div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.5</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.7</p>
       </div>`;
 
     $('#palG').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.palette = b.dataset.k; save(); applyTheme(); renderSettings(); };
@@ -403,8 +474,8 @@
         ${b.summary ? `<p class="summary">${esc(b.summary)}</p>` : ''}
         ${b.subjects.length ? `<div class="tags">${b.subjects.map(s => `<span class="tag">${esc(s)}</span>`).join('')}</div>` : ''}
         <div class="actions">
-          <button class="btn2 save ${inLib(b.id) ? 'on' : ''}" data-save="${b.id}">${inLib(b.id) ? '💜 Guardado' : '🤍 Guardar'}</button>
           <span data-readbtn="${b.id}"><a class="btn" href="${esc(b.html)}" target="_blank" rel="noopener">📖 Leer en Gutenberg</a></span>
+          <button class="btn2 save ${inLib(b.id) ? 'on' : ''}" data-save="${b.id}">${inLib(b.id) ? '💜 Guardado' : '🤍 Guardar'}</button>
           ${b.epub ? `<a class="btn2" href="${esc(b.epub)}" target="_blank" rel="noopener">Descargar EPUB</a>` : ''}
         </div>
       </div>`;
@@ -413,7 +484,15 @@
       const slot = $(`[data-readbtn="${b.id}"]`);
       if (!slot || !set.has(String(b.id))) return;
       const p = progOf(b.id);
-      slot.innerHTML = `<a class="btn" href="#/leer/${b.id}">📖 ${p && !p.done && p.p ? `Seguir leyendo · ${p.p}%` : 'Leer ahora'}</a>`;
+      slot.innerHTML = `<a class="btn" href="#/leer/${b.id}">📖 ${p && !p.done && p.p ? `Seguir leyendo · ${p.p}%` : p?.done ? 'Leer de nuevo' : 'Leer ahora'}</a>`;
+      if (p) {
+        const info = document.createElement('div');
+        info.className = 'sheet-prog';
+        info.innerHTML = `<div class="cc-bar"><i style="width:${p.done ? 100 : p.p || 0}%"></i></div>
+          <p>${p.done ? '✓ Terminado' : `${p.p || 0}%${p.n ? ` · Capítulo ${p.ch + 1} de ${p.n}` : ''}${p.left ? ` · ${fmtMin(p.left)} para terminar` : ''}`} · ${esc(ago(p.t))}</p>
+          <div class="sp-btns">${p.done ? '' : `<button class="btn2 sm" data-markdone="${b.id}">✓ Marcar como terminado</button>`}<button class="btn2 sm" data-unprog="${b.id}">Quitar de Seguir leyendo</button></div>`;
+        $('.actions', $('#sheetCard')).before(info);
+      }
     });
     document.body.style.overflow = 'hidden';
     $('.close', $('#sheetCard')).focus({ preventScroll: true });
@@ -574,8 +653,9 @@
       const name = decodeURIComponent(arg);
       return renderList({ title: name, subtitle: 'Todos sus libros', author: name });
     }
-    if (kind === 'biblioteca') return renderList({ title: '💜 Mi biblioteca', subtitle: 'Libros que guardaste', lib: true,
-      empty: 'Todavía no guardaste libros. Abre uno y toca «🤍 Guardar» para tenerlo aquí.' });
+    if (kind === 'biblioteca') return renderList({ title: '💜 Mi biblioteca', subtitle: 'Tus libros', lib: true,
+      empty: 'Nada por aquí todavía. Guarda libros con «🤍 Guardar» o empieza a leer uno.' });
+    if (kind === 'palabras') return renderWords();
     if (kind === 'categorias') return renderCategories();
     if (kind === 'buscar') return renderSearchPage();
     if (kind === 'ajustes') return renderSettings();
@@ -585,6 +665,10 @@
   document.addEventListener('click', e => {
     const book = e.target.closest('.book[data-id]');
     if (book) { openBook(book.dataset.id); return; }
+    const md = e.target.closest('[data-markdone]');
+    if (md) { PagineReader.setProgress(md.dataset.markdone, { done: true, p: 100 }); toast('✓ Marcado como terminado'); closeBook(); route(); return; }
+    const up = e.target.closest('[data-unprog]');
+    if (up) { PagineReader.setProgress(up.dataset.unprog, null); toast('Quitado de Seguir leyendo'); closeBook(); route(); return; }
     const sv = e.target.closest('[data-save]');
     if (sv) { const on = toggleLib(sv.dataset.save); sv.classList.toggle('on', on); sv.textContent = on ? '💜 Guardado' : '🤍 Guardar'; return; }
     if (e.target.closest('[data-close]')) closeBook();
