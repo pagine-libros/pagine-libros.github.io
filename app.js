@@ -267,6 +267,12 @@
 
   /* ================= Vistas ================= */
 
+  function miniCover(b) {
+    const [a, z] = GRADIENTS[hash(b.title) % GRADIENTS.length];
+    const img = b.cover && !S.pastelCovers ? `<img src="${esc(b.cover)}" alt="" loading="lazy" onerror="this.remove()">` : '';
+    return `<span class="cl-cov" style="background:linear-gradient(160deg,${a},${z})"><span>${esc(b.title)}</span>${img}</span>`;
+  }
+
   function goalHTML() {
     const g = PagineReader.goal(); if (!g) return '';
     const m = PagineReader.stats.minutesToday(), f = Math.min(1, m / g), st = PagineReader.stats.streak();
@@ -291,10 +297,6 @@
         <div class="stack" id="heroStack"></div>
       </section>
       ${chipsHTML(null)}
-      <section class="shelf" style="--c:var(--card2)" data-reading hidden>
-        <div class="shelf-head"><h2><span class="em">📖</span>Seguir leyendo</h2></div>
-        <div class="row"></div>
-      </section>
       ${LIB.length ? `
         <section class="shelf" style="--c:var(--card2)" data-lib>
           <div class="shelf-head"><h2><span class="em">💜</span>Mi biblioteca</h2><a href="#/biblioteca">Ver todo</a></div>
@@ -313,32 +315,25 @@
       io.unobserve(e.target); loadShelf(e.target);
     }), { rootMargin: '400px 0px' });
     view.querySelectorAll('.shelf[data-slug]').forEach(s => io.observe(s));
-    const readShelf = $('.shelf[data-reading]');
     const prog = window.PagineReader ? PagineReader.progress() : {};
     const reading = Object.entries(prog).filter(([, p]) => !p.done).sort((a, b) => b[1].t - a[1].t).map(([id]) => Number(id)).slice(0, 20);
     if (reading.length) query({ ids: reading, sort: '' }).then(({ books }) => {
       if (!books.length) return;
       remember(books);
-      const [first, ...rest] = books;
-      const p = prog[first.id];
-      const st = PagineReader.stats;
       const card = $('#continueCard');
       card.hidden = false;
       card.innerHTML = `
-        <button class="book cc-cover" data-id="${first.id}" aria-label="${esc(first.title)}">${bookHTML(first, true).match(/<div class="cover">[\s\S]*?<\/div>(?=\s*<span class="title">)/)[0]}</button>
-        <div class="cc-body">
-          <small class="cc-k">Continuar leyendo · ${esc(ago(p.t))}</small>
-          <h2>${esc(first.title)}</h2>
-          <p class="cc-a">${esc(first.authors.map(a => a.name).join(', ') || 'Anónimo')}</p>
-          <div class="cc-bar"><i style="width:${p.p || 0}%"></i></div>
-          <p class="cc-meta"><b>${p.p || 0}%</b>${p.n ? ` · Capítulo ${p.ch + 1} de ${p.n}` : ''}${p.ct ? ` · <span>${esc(p.ct)}</span>` : ''}</p>
-          <p class="cc-meta">${p.left ? `⏳ ${fmtMin(p.left)} para terminar` : ''}${st.minutesToday() ? ` · 📅 Hoy ${st.minutesToday()} min` : ''}${st.streak() > 1 ? ` · 🔥 ${st.streak()} días seguidos` : ''}</p>
-          <a class="btn" href="#/leer/${first.id}">📖 Seguir leyendo</a>
-        </div>`;
-      if (rest.length) {
-        readShelf.hidden = false;
-        $('.row', readShelf).innerHTML = rest.map(b => bookHTML(b, true).replace('</button>', `<span class="ago">${esc(ago(prog[b.id].t))}</span></button>`)).join('');
-      }
+        <div class="cl-head"><h2>📖 Continuar leyendo</h2>${books.length > 3 ? `<a href="#/biblioteca" data-leyendo>Ver todos (${books.length})</a>` : ''}</div>
+        <div class="cl-list">${books.slice(0, 3).map(b => {
+          const p = prog[b.id];
+          return `<a class="cl-row" href="#/leer/${b.id}">
+            ${miniCover(b)}
+            <div class="cl-tx"><b>${esc(b.title)}</b><small>${esc(b.authors[0]?.name || 'Anónimo')} · ${esc(ago(p.t))}</small>
+              <div class="cl-bar"><i style="width:${p.p || 0}%"></i></div>
+              <small>${p.p || 0}%${p.n ? ` · Capítulo ${p.ch + 1} de ${p.n}` : ''}${p.left ? ` · ⏳ ${fmtMin(p.left)}` : ''}</small></div>
+            <span class="cl-play" aria-label="Seguir leyendo">▶</span></a>`;
+        }).join('')}</div>`;
+      const all = $('[data-leyendo]', card); if (all) all.onclick = () => sessionStorage.setItem('pagine.libf', 'leyendo');
     }).catch(() => {});
     const libShelf = $('.shelf[data-lib]');
     if (libShelf) query({ ids: LIB, sort: '' }).then(({ books }) => { remember(books); $('.row', libShelf).innerHTML = books.slice(0, 20).map(bookHTML).join(''); }).catch(() => libShelf.remove());
