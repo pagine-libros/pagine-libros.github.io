@@ -593,3 +593,15 @@ body.offline #view::before { content: "📴 Sin internet · puedes leer tus libr
 .cl-bar { height: 5px; border-radius: 3px; background: var(--card2); margin: 7px 0 3px; overflow: hidden; }
 .cl-bar i { display: block; height: 100%; background: var(--acc); border-radius: 3px; }
 .cl-play { width: 40px; height: 40px; border-radius: 50%; background: var(--acc); color: var(--on); display: grid; place-items: center; font-size: 14px; flex-shrink: 0; padding-left: 2px; }
+
+/* ---- Selector de idioma ---- */
+.langsel { position: relative; margin-left: auto; flex-shrink: 0; }
+.ls-btn { display: inline-flex; align-items: center; gap: 5px; padding: 8px 13px; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); font-weight: 800; font-size: 14px; color: var(--tx); }
+.ls-btn small { font-size: 10px; color: var(--mut); }
+.ls-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; background: var(--card); border-radius: 16px; box-shadow: 0 10px 30px rgba(40,30,70,.2); padding: 6px; min-width: 170px; }
+.ls-menu[hidden] { display: none; }
+.ls-menu button { display: block; width: 100%; text-align: left; padding: 10px 12px; border-radius: 10px; font-weight: 700; font-size: 15px; }
+.ls-menu button.on { background: var(--card2); color: var(--acc); }
+#view > .chips:first-child { margin-top: 6px; }
+@media (min-width: 761px) { .langsel { margin-left: 0; } }
+@media (min-width: 900px) { .cl-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 22px; padding: 4px 16px; } .cl-row { border-top: 0; } }

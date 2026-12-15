@@ -282,21 +282,12 @@
 
   function renderHome() {
     setTab('inicio');
-    const lang = LANGS.find(l => l.code === S.lang);
     view.innerHTML = `
+      ${chipsHTML(null)}
       ${mobileSearch()}
       <div class="sync-nudge" id="syncNudge" hidden></div>
       ${goalHTML()}
       <section class="continue" id="continueCard" hidden></section>
-      <section class="hero">
-        <div>
-          <h1>Clásicos en ${esc(lang.name)}, gratis para siempre.</h1>
-          <p>Libros de dominio público para leer en tu teléfono, tablet o computadora.</p>
-          <div class="hero-langs" id="heroLangs">${LANGS.filter(l => l.enabled).map(l => `<button class="${l.code === S.lang ? 'on' : ''}" data-hl="${l.code}">${l.flag} ${l.label}</button>`).join('')}</div>
-        </div>
-        <div class="stack" id="heroStack"></div>
-      </section>
-      ${chipsHTML(null)}
       ${LIB.length ? `
         <section class="shelf" style="--c:var(--card2)" data-lib>
           <div class="shelf-head"><h2><span class="em">💜</span>Mi biblioteca</h2><a href="#/biblioteca">Ver todo</a></div>
@@ -309,7 +300,6 @@
         </section>`).join('')}`;
 
     if (!sessionStorage.getItem('pagine.nudge')) dailyBackup();
-    $('#heroLangs').onclick = e => { const b = e.target.closest('[data-hl]'); if (!b || b.dataset.hl === S.lang) return; S.lang = b.dataset.hl; save(); renderHome(); };
     const io = new IntersectionObserver(entries => entries.forEach(e => {
       if (!e.isIntersecting) return;
       io.unobserve(e.target); loadShelf(e.target);
@@ -602,7 +592,7 @@
         <div class="card"><div class="lbl">Sin internet</div><div id="offBody"><p class="sync-p muted">Calculando…</p></div></div>
         <div class="card"><div class="lbl">Copia de seguridad</div><div id="syncBody"></div></div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.15</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.16</p>
       </div>`;
 
     $('#foldTema').ontoggle = e => e.target.open ? sessionStorage.setItem('pagine.fold.tema', '1') : sessionStorage.removeItem('pagine.fold.tema');
@@ -981,6 +971,25 @@
     route(); if (!location.hash.startsWith('#/leer/')) window.scrollTo(0, 0);
   });
   PagineReader.bind();
+
+  /* ---- Selector de idioma (arriba a la derecha) ---- */
+  function renderLangSel() {
+    const box = $('#langSel'), cur = LANGS.find(l => l.code === S.lang);
+    box.innerHTML = `<button class="ls-btn" aria-haspopup="true" aria-expanded="false" aria-label="Idioma de los libros: ${cur.label}">${cur.flag} ${cur.code.toUpperCase()} <small>▾</small></button>
+      <div class="ls-menu" hidden>${LANGS.filter(l => l.enabled).map(l => `<button data-ls="${l.code}" class="${l.code === S.lang ? 'on' : ''}">${l.flag} ${l.label}</button>`).join('')}</div>`;
+  }
+  renderLangSel();
+  document.addEventListener('click', e => {
+    const box = $('#langSel'), menu = $('.ls-menu', box);
+    if (e.target.closest('.ls-btn')) { menu.hidden = !menu.hidden; $('.ls-btn', box).setAttribute('aria-expanded', String(!menu.hidden)); return; }
+    const pick = e.target.closest('[data-ls]');
+    if (pick) {
+      menu.hidden = true;
+      if (pick.dataset.ls !== S.lang) { S.lang = pick.dataset.ls; save(); renderLangSel(); toast(`${LANGS.find(l => l.code === S.lang).flag} Libros en ${LANGS.find(l => l.code === S.lang).name}`); route(); }
+      return;
+    }
+    if (!e.target.closest('#langSel')) menu.hidden = true;
+  });
 
   /* ---- App instalable, sin internet y aviso de versión nueva ---- */
   function showUpdate(reg) {

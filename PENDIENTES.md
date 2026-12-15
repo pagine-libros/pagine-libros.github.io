@@ -21,16 +21,16 @@ Estado actual: versión 0.7 publicada (catálogo, pantalla principal, lector, vo
 8. [x] (v0.11) 🎯 Meta diaria de lectura (por ejemplo 15 min) con aviso al cumplirla.
 9. [x] (v0.13) 🌍 Más idiomas: español e inglés (agregar "es" y "en" en LANGS de scripts/build_catalog.py, scripts/build_books.py y app.js).
 
-## Diseño decidido (14 dic), por programar
-10. [ ] 🏳️ Selector de idioma en la barra de arriba:
+## Diseño decidido (14 dic)
+10. [x] (v0.16) 🏳️ Selector de idioma en la barra de arriba:
    - Botón en la **esquina derecha** de la barra (no pegado a "Pagine"), con bandera y siglas: «🇮🇹 IT ▾».
    - Al tocarlo se abre un menú: 🇮🇹 Italiano · 🇪🇸 Español · 🇬🇧 English (el activo resaltado).
    - Quitar la tarjeta grande de Inicio («Clásicos en italiano…» con las banderas).
    - Bocetos: bocetos/idioma-A.png (menú) y bocetos/idioma-C.png (siglas).
-11. [ ] 📖 «Continuar leyendo» como lista compacta (boceto bocetos/continuar-A.png):
+11. [x] (v0.16) 📖 «Continuar leyendo» como lista compacta (boceto bocetos/continuar-A.png):
    - Una tarjeta con hasta 3 libros empezados en filas: portada chica, título, autor, cuándo, barra de avance, capítulo y botón ▶.
    - Si hay más de 3: «Ver todos (N)» abre Biblioteca → Leyendo. Reemplaza la tarjeta grande y el estante «Seguir leyendo».
-   - Ya programado en la rama `diseno-continuar`, falta pasarlo a la app.
+   - Barra inferior con 4 botones (sin Buscar) y categorías encima de la búsqueda en Inicio.
 
 ## Notas técnicas
 - La carpeta books pesa ~815 MB (it 1113, es 914, en 1203). GitHub Pages admite hasta 1 GB: antes de sumar más libros o idiomas, bajar el tope de inglés (PER_LANG en scripts/build_books.py) o mover los libros a otro alojamiento.
