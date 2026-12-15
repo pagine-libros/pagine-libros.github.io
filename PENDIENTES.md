@@ -6,13 +6,13 @@ Estado actual: versión 0.7 publicada (catálogo, pantalla principal, lector, vo
 ## Prioridad recomendada
 1. [ ] 📲 Instalarla como app y leer sin internet: service worker, descargar libros para leer sin conexión y actualización automática cuando haya versión nueva. (Paso 4 del plan original.)
 2. [ ] 🃏 Repaso de Mis palabras tipo tarjetas: ver la palabra, adivinar y voltear; las que se fallan salen más seguido.
-3. [ ] ☁️ Copia de seguridad en la nube (decidido el 14 dic):
-   - Botón "Entrar con Google" en Ajustes.
-   - Copia en OneDrive: automática 1 vez al día y botón para hacerla a mano. Incluye avance, Mis palabras, Mi biblioteca y Ajustes.
-   - Al cambiar de teléfono: iniciar sesión y restaurar todo.
-   - Por confirmar: OneDrive es de Microsoft y pide su propia cuenta Microsoft; con Google, lo natural es Google Drive.
+3. [~] ☁️ Copia de seguridad en la nube (v0.8, 15 dic):
+   - [x] "Entrar con Google" en Ajustes y copia en Google Drive (carpeta oculta de la app): automática 1 vez al día y botón manual.
+   - [x] Restaurar al cambiar de teléfono (al entrar ofrece cargar la copia encontrada).
+   - [x] Copia en archivo: descargar y cargar.
+   - [ ] Falta: crear el ID de cliente en Google Cloud y ponerlo en config.js.
+   - [ ] Si se quiere OneDrive en vez de Google Drive: cambiar a cuenta Microsoft (MSAL).
    - Más adelante quizá: Supabase para sincronizar al momento entre aparatos.
-
 ## Otras ideas
 4. [ ] 📗 Modo bilingüe: un toque muestra el párrafo traducido al español debajo del original.
 5. [ ] 🟢 Nivel de dificultad por libro (fácil, medio, difícil).

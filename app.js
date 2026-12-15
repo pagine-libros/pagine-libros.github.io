@@ -232,6 +232,7 @@
     const lang = LANGS.find(l => l.code === S.lang);
     view.innerHTML = `
       ${mobileSearch()}
+      <div class="sync-nudge" id="syncNudge" hidden></div>
       <section class="continue" id="continueCard" hidden></section>
       <section class="hero">
         <div>
@@ -256,6 +257,7 @@
           <div class="row">${skeletons(8)}</div>
         </section>`).join('')}`;
 
+    if (!sessionStorage.getItem('pagine.nudge')) dailyBackup();
     const io = new IntersectionObserver(entries => entries.forEach(e => {
       if (!e.isIntersecting) return;
       io.unobserve(e.target); loadShelf(e.target);
@@ -441,8 +443,9 @@
           <div class="langrow">${LANGS.map(l => `<button class="chip ${l.code === S.lang ? 'on' : ''}" data-lang="${l.code}" ${l.enabled ? '' : 'disabled'}>
             ${l.flag} ${l.label}${l.enabled ? '' : ' · pronto'}</button>`).join('')}</div>
         </div>
+        <div class="card"><div class="lbl">Copia de seguridad</div><div id="syncBody"></div></div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.7</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.8</p>
       </div>`;
 
     $('#palG').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.palette = b.dataset.k; save(); applyTheme(); renderSettings(); };
@@ -453,6 +456,97 @@
     view.querySelector('.langrow').onclick = e => { const b = e.target.closest('[data-lang]'); if (!b || b.disabled) return; S.lang = b.dataset.lang; save(); renderSettings(); };
     $('#sCovers').onclick = () => { S.pastelCovers = !S.pastelCovers; save(); renderSettings(); };
     bindSecurity();
+    renderSync();
+  }
+
+  /* ================= Copia de seguridad ================= */
+
+  function confirmBox(title, text, ok = 'Aceptar') {
+    return new Promise(res => {
+      $('#mbox').innerHTML = `<h3 class="cf-t">${esc(title)}</h3><p class="cf-p">${text}</p>
+        <div class="cf-b"><button class="btn2" data-no>Cancelar</button><button class="btn" data-yes>${esc(ok)}</button></div>`;
+      const close = v => { $('#modal').classList.remove('on'); res(v); };
+      $('#modal').classList.add('on');
+      $('[data-no]', $('#mbox')).onclick = () => close(false);
+      $('[data-yes]', $('#mbox')).onclick = () => close(true);
+    });
+  }
+  const fmtWhen = t => t ? new Date(t).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'nunca';
+  const sumTxt = s => `${s.books} libros empezados (${s.done} terminados), ${s.lib} guardados y ${s.words} palabras`;
+
+  function renderSync() {
+    const box = $('#syncBody'); if (!box) return;
+    const Y = window.PagineSync, st = Y.state();
+    const busy = (btn, txt) => { btn.disabled = true; btn.dataset.t = btn.innerHTML; btn.innerHTML = txt; };
+    const fail = e => { toast('⚠️ ' + (e.message || 'Algo falló')); renderSync(); };
+    const google = !Y.configured() ? `<p class="muted sync-p">La copia en Google Drive se activará en cuanto termine de configurarla.</p>`
+      : st.email ? `
+        <div class="sync-who">${st.pic ? `<img src="${esc(st.pic)}" alt="" referrerpolicy="no-referrer">` : '<span>G</span>'}<div><b>${esc(st.name || st.email)}</b><small>${esc(st.email)}</small></div></div>
+        <p class="sync-p">☁️ Última copia en Google Drive: <b>${esc(fmtWhen(st.last))}</b><br><small class="muted">Se hace sola una vez al día cuando usas la app.</small></p>
+        <div class="sync-btns">
+          <button class="btn sm" id="syNow">☁️ Hacer copia ahora</button>
+          <button class="btn2 sm" id="syRestore">↩️ Restaurar</button>
+          <button class="btn2 sm" id="syOut">Salir</button>
+        </div>`
+      : `<p class="sync-p">Entra con tu cuenta de Google y tu progreso, biblioteca, palabras y ajustes se guardan en tu Google Drive. Si cambias de teléfono, entras y lo recuperas todo.</p>
+        <button class="gbtn" id="syIn"><svg viewBox="0 0 48 48" width="20" height="20"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>Entrar con Google</button>`;
+    box.innerHTML = google + `
+      <div class="sync-file">
+        <p class="sync-p"><b>📁 Copia en archivo</b><br><small class="muted">Guárdala tú mismo en el teléfono o la computadora, por si acaso.</small></p>
+        <div class="sync-btns"><button class="btn2 sm" id="syDown">⬇️ Descargar copia</button><label class="btn2 sm" style="cursor:pointer">⬆️ Cargar copia<input type="file" id="syUp" accept=".json,application/json" hidden></label></div>
+      </div>`;
+
+    const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
+    on('syIn', async e => {
+      busy(e.currentTarget, 'Abriendo Google…');
+      try {
+        await Y.signIn();
+        let info = null; try { info = await Y.cloudInfo(); } catch {}
+        if (info && await confirmBox('Encontré una copia', `Del ${esc(fmtWhen(info.when))}: ${esc(sumTxt(info.sum))}.<br><br>¿Quieres cargarla en este dispositivo? Reemplaza lo que tienes aquí.`, 'Cargar copia')) {
+          await Y.restoreFromCloud(info); toast('✅ Copia cargada'); return setTimeout(() => location.reload(), 700);
+        }
+        if (!info) await Y.backupNow(true);
+        toast('✅ Listo, tu copia está en Google Drive');
+      } catch (err) { return fail(err); }
+      renderSync();
+    });
+    on('syNow', async e => { busy(e.currentTarget, 'Guardando…'); try { await Y.backupNow(true); toast('✅ Copia guardada en Google Drive'); } catch (err) { return fail(err); } renderSync(); });
+    on('syRestore', async e => {
+      busy(e.currentTarget, 'Buscando…');
+      try {
+        const info = await Y.cloudInfo();
+        if (!info) { toast('No hay ninguna copia en Google Drive todavía'); return renderSync(); }
+        if (!await confirmBox('Restaurar copia', `Copia del ${esc(fmtWhen(info.when))}: ${esc(sumTxt(info.sum))}.<br><br>Esto reemplaza lo que tienes en este dispositivo.`, 'Restaurar')) return renderSync();
+        await Y.restoreFromCloud(info); toast('✅ Copia restaurada'); setTimeout(() => location.reload(), 700);
+      } catch (err) { fail(err); }
+    });
+    on('syOut', async () => { if (await confirmBox('Salir de Google', 'Tus libros y progreso se quedan en este dispositivo, pero ya no se hará la copia diaria.', 'Salir')) { Y.signOut(); toast('Saliste de Google'); renderSync(); } });
+    on('syDown', () => { Y.downloadFile(); toast('⬇️ Copia descargada'); });
+    $('#syUp').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const info = await Y.readFile(f);
+        if (!await confirmBox('Cargar copia', `Copia del ${esc(fmtWhen(info.when))}: ${esc(sumTxt(info.sum))}.<br><br>Esto reemplaza lo que tienes en este dispositivo.`, 'Cargar')) return;
+        Y.applySnapshot(info.snap); toast('✅ Copia cargada'); setTimeout(() => location.reload(), 700);
+      } catch { toast('⚠️ Ese archivo no es una copia de Pagine'); }
+      e.target.value = '';
+    };
+  }
+
+  // Copia diaria: si Google ya dio permiso, se hace sola; si no, aviso en Inicio para tocar una vez.
+  async function dailyBackup() {
+    const Y = window.PagineSync;
+    if (!Y || !Y.configured() || !Y.due()) return;
+    if (await Y.autoBackup()) return;
+    const card = $('#syncNudge'); if (!card) return;
+    card.hidden = false;
+    card.innerHTML = `<span>☁️ Copia de hoy pendiente</span><button class="btn sm" id="nudgeGo">Hacer ahora</button><button class="x" id="nudgeX" aria-label="Cerrar">×</button>`;
+    $('#nudgeX').onclick = () => { card.hidden = true; sessionStorage.setItem('pagine.nudge', '1'); };
+    $('#nudgeGo').onclick = async e => {
+      e.currentTarget.disabled = true; e.currentTarget.textContent = 'Guardando…';
+      try { await Y.backupNow(true); card.innerHTML = '<span>✅ Copia guardada en Google Drive</span>'; setTimeout(() => card.hidden = true, 2500); }
+      catch (err) { toast('⚠️ ' + err.message); card.hidden = true; }
+    };
   }
 
   /* ================= Ficha del libro ================= */
