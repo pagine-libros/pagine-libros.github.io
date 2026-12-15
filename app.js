@@ -426,9 +426,10 @@
     const W = PagineReader.words.all();
     view.innerHTML = `${libTabs('palabras')}
       <div class="page-head"><h1>⭐ Mis palabras</h1><p>${W.length ? `${W.length} ${W.length === 1 ? 'palabra guardada' : 'palabras guardadas'}` : 'Mientras lees, toca una palabra y elige «☆ Guardar palabra» para repasarla aquí.'}</p></div>
+      ${W.length ? (() => { const d = PagineReader.words.due().length; return `<div class="rv-cta"><div><b>🃏 Repaso con tarjetas</b><small>${d ? `${d} ${d === 1 ? 'palabra para repasar hoy' : 'palabras para repasar hoy'}` : '✓ Todo repasado por hoy'}</small></div><a class="btn sm" href="#/repaso">${d ? 'Repasar' : 'Repasar igual'}</a></div>`; })() : ''}
       <div class="words">${W.map(x => `
         <div class="wcard" data-w="${esc(x.w)}">
-          <b>${esc(x.w)}</b>
+          <b>${esc(x.w)}${x.lv ? ` <i class="lvl" title="Nivel ${x.lv} de 5">${'●'.repeat(x.lv)}${'○'.repeat(5 - x.lv)}</i>` : ''}</b>
           <div class="wbtns"><button data-say aria-label="Escuchar">🔊</button><button data-del aria-label="Quitar">🗑️</button></div>
           <span class="tr">${esc(x.tr || '—')}</span>
           ${x.s ? `<span class="ctx">«${esc(x.s.length > 220 ? x.s.slice(0, 220) + '…' : x.s)}»</span>` : ''}
@@ -439,6 +440,82 @@
       if (e.target.closest('[data-say]')) PagineReader.say(card.dataset.w);
       if (e.target.closest('[data-del]')) { PagineReader.words.remove(card.dataset.w); renderWords(); }
     };
+  }
+
+  /* ================= Repaso de palabras (tarjetas) ================= */
+  function renderReview() {
+    setTab('biblioteca');
+    const Wd = PagineReader.words;
+    let deck = Wd.due().sort((a, b) => (a.due || 0) - (b.due || 0));
+    const extra = !deck.length;
+    if (extra) deck = Wd.all().sort(() => Math.random() - .5);
+    deck = deck.slice(0, 20).map(x => x.w);
+    if (!deck.length) { location.hash = '#/palabras'; return; }
+    const total = deck.length; let done = 0, good = 0, flipped = false;
+    const missed = new Set();
+    view.innerHTML = `
+      <div class="rv">
+        <div class="rv-top"><a href="#/palabras" class="rv-x" aria-label="Salir">×</a><div class="rv-bar"><i></i></div><span class="rv-n"></span></div>
+        <div class="rv-stage"></div>
+      </div>`;
+    const stage = $('.rv-stage');
+    const blank = (s, w) => esc(s).replace(new RegExp(`(^|[^\\p{L}])(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?![\\p{L}])`, 'iu'), '$1<mark>$2</mark>');
+    function show() {
+      $('.rv-bar i').style.width = `${done / total * 100}%`;
+      $('.rv-n').textContent = `${done}/${total}`;
+      if (!deck.length) return finish();
+      const x = Wd.all().find(y => y.w === deck[0]);
+      if (!x) { deck.shift(); return show(); }
+      flipped = false;
+      stage.innerHTML = `
+        <button class="rv-card" id="rvCard">
+          <div class="rv-face rv-front">
+            <span class="rv-k">¿Qué significa?</span>
+            <b class="rv-w">${esc(x.w)}</b>
+            ${x.s ? `<p class="rv-s">«${blank(x.s.length > 200 ? x.s.slice(0, 200) + '…' : x.s, x.w)}»</p>` : ''}
+            <span class="rv-hint">Toca para ver la respuesta</span>
+          </div>
+          <div class="rv-face rv-back">
+            <b class="rv-w">${esc(x.w)}</b>
+            <span class="rv-tr">${esc(x.tr || '—')}</span>
+            ${x.title ? `<small class="rv-src">De «${esc(x.title)}»</small>` : ''}
+          </div>
+        </button>
+        <div class="rv-acts">
+          <button class="btn2 rv-say" data-rsay aria-label="Escuchar">🔊</button>
+          <button class="btn rv-flip" data-rflip>Ver respuesta</button>
+        </div>`;
+      PagineReader.say(x.w);
+    }
+    function flip() {
+      if (flipped) return; flipped = true;
+      $('#rvCard').classList.add('on');
+      $('.rv-acts').innerHTML = `<button class="btn2 rv-no" data-rno>✗ No la sabía</button><button class="btn rv-ok" data-rok>✓ La sabía</button>`;
+    }
+    function grade(ok) {
+      const w = deck.shift();
+      if (!extra || ok) Wd.grade(w, ok);
+      if (ok) { done++; if (!missed.has(w)) good++; }
+      else { missed.add(w); deck.splice(Math.min(3, deck.length), 0, w); }
+      show();
+    }
+    function finish() {
+      const next = Wd.all().filter(x => x.due).sort((a, b) => a.due - b.due)[0];
+      stage.innerHTML = `<div class="rv-end">
+        <div class="rv-big">${good === total ? '🎉' : '👏'}</div>
+        <h2>¡Repaso terminado!</h2>
+        <p>Acertaste <b>${good} de ${total}</b> a la primera.${missed.size ? ` Las que fallaste volverán pronto.` : ''}</p>
+        ${next && next.due > Date.now() ? `<p class="muted">Próximo repaso: ${esc(new Date(next.due).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }))}</p>` : ''}
+        <div class="sync-btns" style="justify-content:center"><a class="btn2" href="#/palabras">Ver Mis palabras</a><a class="btn" href="#/">Ir a Inicio</a></div>
+      </div>`;
+    }
+    stage.onclick = e => {
+      if (e.target.closest('[data-rsay]')) return PagineReader.say(deck[0]);
+      if (e.target.closest('[data-rok]')) return grade(true);
+      if (e.target.closest('[data-rno]')) return grade(false);
+      if (e.target.closest('#rvCard, [data-rflip]')) flip();
+    };
+    show();
   }
 
   async function renderSettings() {
@@ -473,7 +550,7 @@
         <div class="card"><div class="lbl">Sin internet</div><div id="offBody"><p class="sync-p muted">Calculando…</p></div></div>
         <div class="card"><div class="lbl">Copia de seguridad</div><div id="syncBody"></div></div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.9</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.10</p>
       </div>`;
 
     $('#palG').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.palette = b.dataset.k; save(); applyTheme(); renderSettings(); };
@@ -812,6 +889,7 @@
     if (kind === 'biblioteca') return renderList({ title: '💜 Mi biblioteca', subtitle: 'Tus libros', lib: true,
       empty: 'Nada por aquí todavía. Guarda libros con «🤍 Guardar» o empieza a leer uno.' });
     if (kind === 'palabras') return renderWords();
+    if (kind === 'repaso') return renderReview();
     if (kind === 'categorias') return renderCategories();
     if (kind === 'buscar') return renderSearchPage();
     if (kind === 'ajustes') return renderSettings();

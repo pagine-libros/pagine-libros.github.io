@@ -469,6 +469,16 @@
       a.unshift(Object.assign(item, { t: Date.now() })); Words.save(a); return true;
     },
     remove(w) { Words.save(Words.all().filter(x => x.w.toLowerCase() !== w.toLowerCase())); },
+    // Repaso tipo tarjetas: cada acierto sube de nivel y la palabra vuelve más tarde; un fallo la regresa al inicio.
+    DAYS: [0, 1, 3, 7, 14, 30],
+    due: () => Words.all().filter(x => (x.due || 0) <= Date.now()),
+    grade(w, ok) {
+      const a = Words.all(); const x = a.find(y => y.w.toLowerCase() === w.toLowerCase()); if (!x) return;
+      x.lv = ok ? Math.min((x.lv || 0) + 1, Words.DAYS.length - 1) : 0;
+      x.due = ok ? new Date(new Date().setHours(4, 0, 0, 0) + Words.DAYS[x.lv] * 864e5).getTime() : Date.now();
+      x.seen = (x.seen || 0) + 1; if (ok) x.ok = (x.ok || 0) + 1;
+      Words.save(a);
+    },
   };
 
   function setProgress(id, p) {
