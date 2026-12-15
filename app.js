@@ -28,6 +28,16 @@
     { slug: 'viajes', name: 'Viajes', em: '🧭', keys: ['travel', 'voyages', 'viaggi'], c: '#a0e7e5', desc: 'Relatos de viajes y aventuras.' },
   ];
 
+  // Listas sugeridas: se arman solas con el nivel, el largo (minutos) y el tema de cada libro.
+  const LIT = ['fiction', 'novels', 'romanz', 'poetry', 'poems', 'poesi', 'sonnets', 'drama', 'plays', 'teatro', 'comedies', 'tragedies', 'short stories', 'novelle', 'racconti', 'tales', 'fables', 'children', 'literature', 'letteratura'];
+  const LISTS = [
+    { slug: 'empezar', name: 'Para empezar', em: '🌱', level: 1, g: ['#d7f5df', '#b6e6c4'], desc: 'Libros fáciles y populares para tus primeras lecturas.' },
+    { slug: 'cortos', name: 'Clásicos cortos', em: '⏱️', max: 120, min: 15, keys: LIT, g: ['#ffe3ec', '#ffc7da'], desc: 'Se leen en menos de 2 horas.' },
+    { slug: 'tarde', name: 'Para una tarde', em: '☕', max: 45, min: 5, keys: LIT, g: ['#fff1cc', '#ffe08f'], desc: 'Menos de 45 minutos de lectura.' },
+    { slug: 'escuchar', name: 'Para escuchar', em: '🎧', max: 240, keys: ['poetry', 'poems', 'poesi', 'fairy tales', 'fables', 'short stories', 'novelle', 'racconti', 'tales', 'children'], g: ['#e4dcff', '#cbbcff'], desc: 'Poesía, fábulas y cuentos que suenan bonito en voz alta.' },
+  ];
+  const listName = l => l.slug === 'empezar' ? `Para empezar en ${LANGS.find(x => x.code === S.lang)?.name || ''}` : l.name;
+
   // Portadas generadas en tonos pastel
   const GRADIENTS = [
     ['#fbe1e8', '#f6c1d1'], ['#e4ddf7', '#c9bcf0'], ['#d2efe2', '#a9dfc7'], ['#fbe1d0', '#f6c4a4'],
@@ -109,8 +119,9 @@
       catalogs[lang] = fetch(`data/${lang}.json`, { cache: 'no-cache' })
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(async j => {
-          const lv = await fetch(`data/niveles_${lang}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
-          return j.books.map(b => Object.assign(normalize(b), { level: lv[b.id] || 0, lang }));
+          const side = f => fetch(`data/${f}_${lang}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+          const [lv, mins] = await Promise.all([side('niveles'), side('largo')]);
+          return j.books.map(b => Object.assign(normalize(b), { level: lv[b.id] || 0, mins: mins[b.id] || 0, lang }));
         })
         .catch(e => { delete catalogs[lang]; throw e; });
     }
@@ -166,6 +177,7 @@
     if (ids) { const pos = new Map(ids.map((id, i) => [String(id), i])); books = books.filter(b => pos.has(String(b.id))).sort((a, b) => pos.get(String(a.id)) - pos.get(String(b.id))); }
     if (author) books = books.filter(b => b.authors.some(a => a.name === author));
     if (cat && cat.keys) books = books.filter(b => cat.keys.some(k => b.topics.includes(k)));
+    if (cat?.max) books = books.filter(b => b.mins && b.mins <= cat.max && b.mins >= (cat.min || 0));
     if (search) {
       const terms = fold(search).split(/\s+/).filter(Boolean);
       books = books.filter(b => terms.every(t => b.words.includes(t)));
@@ -276,8 +288,8 @@
   function goalHTML() {
     const g = PagineReader.goal(); if (!g) return '';
     const m = PagineReader.stats.minutesToday(), f = Math.min(1, m / g), st = PagineReader.stats.streak();
-    return `<div class="goal ${f >= 1 ? 'ok' : ''}"><div class="goal-ring" style="--f:${f}"><span>${f >= 1 ? '✓' : m}</span></div>
-      <div><b>${f >= 1 ? '🎯 ¡Meta de hoy cumplida!' : `Hoy llevas ${m} de ${g} minutos`}</b><small>${f >= 1 ? 'Muy bien, sigue así' : `Te faltan ${g - m} min para tu meta`}${st > 1 ? ` · 🔥 ${st} días seguidos` : ''}</small></div></div>`;
+    return `<a class="goal ${f >= 1 ? 'ok' : ''}" href="#/progreso" aria-label="Ver mi progreso"><div class="goal-ring" style="--f:${f}"><span>${f >= 1 ? '✓' : m}</span></div>
+      <div><b>${f >= 1 ? '🎯 ¡Meta de hoy cumplida!' : `Hoy llevas ${m} de ${g} minutos`}</b><small>${f >= 1 ? 'Muy bien, sigue así' : `Te faltan ${g - m} min para tu meta`}${st > 1 ? ` · 🔥 ${st} días seguidos` : ''}</small></div><span class="goal-go">›</span></a>`;
   }
 
   function renderHome() {
@@ -288,6 +300,10 @@
       <div class="sync-nudge" id="syncNudge" hidden></div>
       ${goalHTML()}
       <section class="continue" id="continueCard" hidden></section>
+      <section class="lists" id="homeLists">
+        <div class="shx"><h2>📚 Listas para ti</h2><a href="#/categorias">Ver todas</a></div>
+        <div class="lst">${LISTS.map(listCard).join('')}</div>
+      </section>
       ${LIB.length ? `
         <section class="shelf" style="--c:var(--card2)" data-lib>
           <div class="shelf-head"><h2><span class="em">💜</span>Mi biblioteca</h2><a href="#/biblioteca">Ver todo</a></div>
@@ -299,6 +315,7 @@
           <div class="row">${skeletons(8)}</div>
         </section>`).join('')}`;
 
+    fillLists($('#homeLists'));
     if (!sessionStorage.getItem('pagine.nudge')) dailyBackup();
     const io = new IntersectionObserver(entries => entries.forEach(e => {
       if (!e.isIntersecting) return;
@@ -329,6 +346,24 @@
     if (libShelf) query({ ids: LIB, sort: '' }).then(({ books }) => { remember(books); $('.row', libShelf).innerHTML = books.slice(0, 20).map(bookHTML).join(''); }).catch(() => libShelf.remove());
   }
 
+  function listCard(l) {
+    return `<a class="lcard" href="#/l/${l.slug}" data-list="${l.slug}" style="--g:linear-gradient(150deg,${l.g[0]},${l.g[1]})">
+      <b>${l.em} ${esc(listName(l))}</b><small>${esc(l.desc)}</small><span class="lcov"></span></a>`;
+  }
+  function fillLists(box) {
+    if (!box) return;
+    box.querySelectorAll('[data-list]').forEach(card => {
+      const l = LISTS.find(x => x.slug === card.dataset.list);
+      query({ cat: l }).then(({ books, count }) => {
+        if (!count) { card.remove(); if (!box.querySelector('[data-list]')) box.remove(); return; }
+        $('small', card).textContent = `${count} ${count === 1 ? 'libro' : 'libros'} · ${l.desc}`;
+        const seen = new Set();
+        const k = b => fold(b.title).replace(/^(la|il|lo|el|the|le|i)\s+/, '').slice(0, 18);
+        $('.lcov', card).innerHTML = books.filter(b => !seen.has(k(b)) && seen.add(k(b))).slice(0, 4).map(miniCover).join('');
+      }).catch(() => {});
+    });
+  }
+
   async function loadShelf(section) {
     const cat = CATEGORIES.find(c => c.slug === section.dataset.slug);
     const row = $('.row', section);
@@ -351,11 +386,14 @@
     setTab('categorias');
     view.innerHTML = `
       <div class="page-head"><h1>Categorías</h1><p>Escoge qué te provoca leer hoy.</p></div>
+      <section class="lists lists-grid" id="catLists"><div class="shx"><h2>📚 Listas</h2></div><div class="lst">${LISTS.map(listCard).join('')}</div></section>
+      <div class="shx"><h2>🗂️ Temas</h2></div>
       <div class="cats">${CATEGORIES.map(c => `
         <a class="cat" style="--c:${c.c}" href="#/c/${c.slug}">
           <span class="em">${c.em}</span>
           <span><b>${esc(c.name)}</b><small>${esc(c.desc)}</small></span>
         </a>`).join('')}</div>`;
+    fillLists($('#catLists'));
   }
 
   function renderSearchPage() {
@@ -437,7 +475,7 @@
     load();
   }
 
-  const libTabs = on => `<nav class="libtabs"><a href="#/biblioteca" class="${on === 'libros' ? 'on' : ''}">📚 Libros</a><a href="#/palabras" class="${on === 'palabras' ? 'on' : ''}">⭐ Palabras (${PagineReader.words.all().length})</a><a href="#/subrayados" class="${on === 'marcas' ? 'on' : ''}">🖍️ Subrayados</a></nav>`;
+  const libTabs = on => `<nav class="libtabs"><a href="#/biblioteca" class="${on === 'libros' ? 'on' : ''}">📚 Libros</a><a href="#/palabras" class="${on === 'palabras' ? 'on' : ''}">⭐ Palabras (${PagineReader.words.all().length})</a><a href="#/subrayados" class="${on === 'marcas' ? 'on' : ''}">🖍️ Subrayados</a><a href="#/progreso" class="${on === 'progreso' ? 'on' : ''}">📊 Progreso</a></nav>`;
 
   function renderWords() {
     setTab('biblioteca');
@@ -458,6 +496,57 @@
       if (e.target.closest('[data-say]')) PagineReader.say(card.dataset.w, card.dataset.l);
       if (e.target.closest('[data-del]')) { PagineReader.words.remove(card.dataset.w); renderWords(); }
     };
+  }
+
+  /* ================= Mi progreso ================= */
+  async function renderProgress() {
+    setTab('biblioteca');
+    const st = PagineReader.stats.all(), goal = PagineReader.goal();
+    const key = d => d.toLocaleDateString('sv'), minOf = d => Math.round((st.days[key(d)] || 0) / 60000);
+    const now = new Date(), mon = new Date(now); mon.setHours(12, 0, 0, 0); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+    const week = [...Array(7)].map((_, i) => { const d = new Date(mon); d.setDate(d.getDate() + i); return { d, m: minOf(d), today: key(d) === key(now), future: d > now }; });
+    const prev = [...Array(7)].reduce((a, _, i) => { const d = new Date(mon); d.setDate(d.getDate() - 7 + i); return a + minOf(d); }, 0);
+    const wk = week.reduce((a, x) => a + x.m, 0), diff = wk - prev;
+    // racha más larga
+    let best = 0, run = 0, last = null;
+    Object.keys(st.days).sort().forEach(k => {
+      if (st.days[k] < 60000) { run = 0; last = null; return; }
+      const d = new Date(k + 'T12:00'); run = last && (d - last) < 1.5 * 864e5 ? run + 1 : 1; last = d; best = Math.max(best, run);
+    });
+    const streak = PagineReader.stats.streak();
+    const prog = PagineReader.progress(), fin = Object.values(prog).filter(p => p.done);
+    const month = key(now).slice(0, 7), finMonth = fin.filter(p => key(new Date(p.fin || p.t)).slice(0, 7) === month).length;
+    const W = PagineReader.words.all(), lvOf = x => x.lv || 0;
+    const groups = [['Nuevas', '#ffd0d0', x => !lvOf(x)], ['Aprendiendo', '#ffe5a0', x => lvOf(x) >= 1 && lvOf(x) <= 2], ['Casi', '#c8e6ff', x => lvOf(x) === 3], ['Aprendidas', '#bdf0cf', x => lvOf(x) >= 4]].map(([n, c, f]) => [n, c, W.filter(f).length]);
+    const learned = groups[3][2];
+    const top = Math.max(goal || 0, ...week.map(x => x.m), 10);
+    const total = Math.round(st.ms / 60000);
+    view.innerHTML = `${libTabs('progreso')}
+      <div class="page-head"><h1>📊 Mi progreso</h1><p>Esta semana${goal ? ` · meta ${goal} min al día` : ''}${total ? ` · ${fmtMin(total).replace('≈ ', '')} leyendo en total` : ''}</p></div>
+      <div class="kp">
+        <div><small>Minutos esta semana</small><b>${wk}</b>${prev || wk ? `<em class="${diff < 0 ? 'down' : ''}">${diff >= 0 ? `▲ ${diff} más` : `▼ ${-diff} menos`} que la anterior</em>` : ''}</div>
+        <div><small>Racha</small><b>${streak ? `🔥 ${streak} ${streak === 1 ? 'día' : 'días'}` : '—'}</b><em>${best ? `Récord: ${best} ${best === 1 ? 'día' : 'días'}` : 'Lee hoy para empezar'}</em></div>
+        <div><small>Libros terminados</small><b>${fin.length}</b><small>${finMonth} este mes</small></div>
+        <div><small>Palabras aprendidas</small><b>${learned}</b><small>de ${W.length} guardadas</small></div>
+      </div>
+      <div class="pcard"><h3>Minutos por día</h3>
+        <div class="bars">${goal ? `<span class="gline" style="bottom:${22 + Math.round(goal / top * 100)}px"><i>meta</i></span>` : ''}${week.map(x => `<div class="${x.today ? 'today' : ''}"><em>${x.m || ''}</em><i class="${goal ? (x.m >= goal ? 'ok' : '') : (x.m ? 'ok' : '')}" style="height:${Math.max(x.m ? 4 : 0, Math.round(x.m / top * 100))}px"></i><span>${'LKMJVSD'[week.indexOf(x)]}</span></div>`).join('')}</div>
+      </div>
+      ${W.length ? `<div class="pcard"><h3>Mis palabras por nivel</h3>
+        <div class="lvls">${groups.filter(g => g[2]).map(([, c, n]) => `<i style="flex:${n};background:${c}"></i>`).join('')}</div>
+        <div class="leg">${groups.map(([n, c, k]) => `<span style="--c:${c}">${n} ${k}</span>`).join('')}</div>
+        <a class="btn sm" href="#/repaso" style="margin-top:12px">🃏 Repasar palabras</a></div>` : ''}
+      <div class="pcard" id="byLang" hidden><h3>Por idioma</h3></div>`;
+    // por idioma: minutos (desde que se empezó a medir) y libros empezados o terminados
+    const ids = Object.keys(prog).map(Number);
+    const books = ids.length ? (await query({ ids, sort: '' }).catch(() => ({ books: [] }))).books : [];
+    if (!location.hash.startsWith('#/progreso')) return;
+    const rows = LANGS.map(L => {
+      const bs = books.filter(b => b.lang === L.code), m = Math.round(((st.langs || {})[L.code] || 0) / 60000);
+      const done = bs.filter(b => prog[b.id]?.done).length;
+      return bs.length || m ? `<div class="rowb">${L.flag} ${L.label}<small>${m ? `${m} min · ` : ''}${bs.length} ${bs.length === 1 ? 'libro' : 'libros'}${done ? ` (${done} ✓)` : ''}</small></div>` : '';
+    }).join('');
+    if (rows) { const c = $('#byLang'); c.insertAdjacentHTML('beforeend', rows); c.hidden = false; }
   }
 
   /* ================= Subrayados de todos los libros ================= */
@@ -491,13 +580,62 @@
     if (!deck.length) { location.hash = '#/palabras'; return; }
     const total = deck.length; let done = 0, good = 0, flipped = false;
     const missed = new Set();
+    let mode = localStorage.getItem('pagine.rvmode') || 'leer';
+    if (!window.speechSynthesis) mode = 'leer';
     view.innerHTML = `
       <div class="rv">
         <div class="rv-top"><a href="#/palabras" class="rv-x" aria-label="Salir">×</a><div class="rv-bar"><i></i></div><span class="rv-n"></span></div>
+        ${window.speechSynthesis ? `<div class="rv-mode" role="group" aria-label="Cómo repasar">
+          <button data-mode="leer"><b>👀 Leer</b><small>Ves la palabra y adivinas qué significa</small></button>
+          <button data-mode="escuchar"><b>👂 Escuchar</b><small>La app la dice en voz alta y tú adivinas</small></button></div>` : ''}
         <div class="rv-stage"></div>
       </div>`;
     const stage = $('.rv-stage');
     const blank = (s, w) => esc(s).replace(new RegExp(`(^|[^\\p{L}])(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?![\\p{L}])`, 'iu'), '$1<mark>$2</mark>');
+    const short = t => { t = String(t || '—'); return t.length > 70 ? t.slice(0, 68) + '…' : t; };
+    // opciones para el modo escuchar: la buena y 3 de otras palabras guardadas
+    function options(x) {
+      const right = short(x.tr), seen = new Set([right.toLowerCase()]);
+      const others = Wd.all().map(y => short(y.tr)).filter(t => t !== '—' && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase())).sort(() => Math.random() - .5).slice(0, 3);
+      return others.length >= 2 ? [right, ...others].sort(() => Math.random() - .5) : null;
+    }
+    let answer = null;
+    function showListen(x) {
+      const ops = x.tr ? options(x) : null;
+      answer = ops ? { x, right: short(x.tr) } : null;
+      stage.innerHTML = `
+        <div class="lis">
+          <span class="rv-k">${ops ? 'Escucha y elige qué significa' : 'Escucha: ¿qué significa?'}</span>
+          <button class="lis-big" data-rsay aria-label="Escuchar otra vez">🔊</button>
+          <span class="rv-hint">Toca para escuchar otra vez</span>
+          <div class="lis-ans" hidden><b class="rv-w">${esc(x.w)}</b><span class="rv-tr">${esc(x.tr || '—')}</span></div>
+          ${ops ? `<div class="lis-opts">${ops.map(o => `<button data-opt="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : ''}
+        </div>
+        <div class="rv-acts">${ops ? '' : '<button class="btn rv-flip" data-lshow>Ver respuesta</button>'}</div>`;
+      PagineReader.say(x.w, x.lang);
+    }
+    function pick(btn) {
+      if (!answer || $('.lis-opts').classList.contains('done')) return;
+      const ok = btn.dataset.opt === answer.right;
+      $('.lis-opts').classList.add('done');
+      $('.lis-opts').querySelectorAll('button').forEach(b => { if (b.dataset.opt === answer.right) b.classList.add('ok'); });
+      if (!ok) btn.classList.add('bad');
+      $('.lis-ans').hidden = false;
+      $('.rv-acts').innerHTML = `<button class="btn" data-lnext="${ok ? 1 : 0}">${ok ? '✓ ¡Bien! Siguiente' : 'Siguiente'} →</button>`;
+    }
+    function reveal() {
+      $('.lis-ans').hidden = false;
+      $('.rv-acts').innerHTML = `<button class="btn2 rv-no" data-rno>✗ No la sabía</button><button class="btn rv-ok" data-rok>✓ La sabía</button>`;
+    }
+    function setMode(m) {
+      mode = m; localStorage.setItem('pagine.rvmode', m);
+      view.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+    }
+    if (window.speechSynthesis) setMode(mode);
+    view.querySelector('.rv-mode')?.addEventListener('click', e => {
+      const b = e.target.closest('[data-mode]'); if (!b || b.dataset.mode === mode) return;
+      setMode(b.dataset.mode); if (deck.length) show();
+    });
     function show() {
       $('.rv-bar i').style.width = `${done / total * 100}%`;
       $('.rv-n').textContent = `${done}/${total}`;
@@ -505,6 +643,7 @@
       const x = Wd.all().find(y => y.w === deck[0]);
       if (!x) { deck.shift(); return show(); }
       flipped = false;
+      if (mode === 'escuchar') return showListen(x);
       stage.innerHTML = `
         <button class="rv-card" id="rvCard">
           <div class="rv-face rv-front">
@@ -538,6 +677,7 @@
       show();
     }
     function finish() {
+      view.querySelector('.rv-mode')?.remove();
       const next = Wd.all().filter(x => x.due).sort((a, b) => a.due - b.due)[0];
       stage.innerHTML = `<div class="rv-end">
         <div class="rv-big">${good === total ? '🎉' : '👏'}</div>
@@ -550,6 +690,10 @@
     stage.onclick = e => {
       if (e.target.closest('[data-rsay]')) return PagineReader.say(deck[0], Wd.all().find(y => y.w === deck[0])?.lang);
       if (e.target.closest('[data-rok]')) return grade(true);
+      const op = e.target.closest('[data-opt]'); if (op) return pick(op);
+      const nx = e.target.closest('[data-lnext]'); if (nx) return grade(nx.dataset.lnext === '1');
+      if (e.target.closest('[data-lshow]')) return reveal();
+      if (mode === 'escuchar') return;
       if (e.target.closest('[data-rno]')) return grade(false);
       if (e.target.closest('#rvCard, [data-rflip]')) flip();
     };
@@ -592,7 +736,7 @@
         <div class="card"><div class="lbl">Sin internet</div><div id="offBody"><p class="sync-p muted">Calculando…</p></div></div>
         <div class="card"><div class="lbl">Copia de seguridad</div><div id="syncBody"></div></div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.17</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.18</p>
       </div>`;
 
     $('#foldTema').ontoggle = e => e.target.open ? sessionStorage.setItem('pagine.fold.tema', '1') : sessionStorage.removeItem('pagine.fold.tema');
@@ -912,6 +1056,10 @@
       const cat = CATEGORIES.find(c => c.slug === arg);
       if (cat) return renderList({ title: `${cat.em} ${cat.name}`, subtitle: cat.desc, cat, slug: cat.slug });
     }
+    if (kind === 'l') {
+      const l = LISTS.find(x => x.slug === arg);
+      if (l) return renderList({ title: `${l.em} ${listName(l)}`, subtitle: l.desc, cat: l });
+    }
     if (kind === 's' && arg) {
       const q = decodeURIComponent(arg);
       $('#searchInput').value = q;
@@ -936,6 +1084,7 @@
     if (kind === 'palabras') return renderWords();
     if (kind === 'repaso') return renderReview();
     if (kind === 'subrayados') return renderMarks();
+    if (kind === 'progreso') return renderProgress();
     if (kind === 'categorias') return renderCategories();
     if (kind === 'buscar') return renderSearchPage();
     if (kind === 'ajustes') return renderSettings();

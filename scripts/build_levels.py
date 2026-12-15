@@ -3,7 +3,8 @@
 Mide tres cosas del texto: largo de las oraciones, largo de las palabras y cuántas
 palabras poco comunes usa (comparando con todo el resto de libros). Los libros más
 fáciles (30 %) quedan en 1 y los más difíciles (30 %) en 3.
-Uso: python scripts/build_levels.py [idioma]  → data/niveles_<idioma>.json
+También guarda cuántos minutos toma leer cada libro (para las listas «Clásicos cortos»).
+Uso: python scripts/build_levels.py [idioma]  → data/niveles_<idioma>.json y data/largo_<idioma>.json
 """
 import collections, gzip, html, json, os, re, statistics, sys, urllib.request
 
@@ -16,6 +17,7 @@ SAMPLE = 120_000  # caracteres por libro, suficiente para medir
 # Palabras más usadas del idioma actual (lista de frecuencias de subtítulos, FrequencyWords de hermitdave).
 FREQ_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/{lang}/{lang}_50k.txt"
 COMMON = 5000
+CHARS_PER_MIN = 1000  # ritmo de lectura tranquilo en un idioma que se está aprendiendo
 
 
 def common_words(lang):
@@ -45,10 +47,11 @@ def text_of(path):
     # saltar el primer capítulo si es portada/prefacio corto
     body = " ".join(TAG.sub(" ", c.get("h", "")) for c in chs[1:] or chs)
     body = html.unescape(body)
+    total = len(re.sub(r"\s+", " ", html.unescape(TAG.sub(" ", allh))))
     if len(body) > SAMPLE * 2:  # tomar del medio, que es lo más representativo
         mid = len(body) // 2
         body = body[mid - SAMPLE // 2: mid + SAMPLE // 2]
-    return body, poem
+    return body, poem, total
 
 
 def main():
@@ -56,13 +59,14 @@ def main():
     cat = json.load(open(f"data/{LANG}.json"))
     books = cat if isinstance(cat, list) else cat.get("books", cat)
     ids = [str(b["id"]) for b in books if str(b["id"]) in avail]
-    words_by, sents_by, poem_by = {}, {}, {}
+    words_by, sents_by, poem_by, mins = {}, {}, {}, {}
     common = common_words(LANG)
     for i in ids:
         p = os.path.join(BOOKS, f"{i}.json.gz")
         if not os.path.exists(p):
             continue
-        t, poem_by[i] = text_of(p)
+        t, poem_by[i], total = text_of(p)
+        mins[i] = max(1, round(total / CHARS_PER_MIN))
         w = [x.lower() for x in WORD.findall(t)]
         if len(w) < 300:
             continue
@@ -91,6 +95,8 @@ def main():
     os.makedirs("data", exist_ok=True)
     with open(f"data/niveles_{LANG}.json", "w") as f:
         json.dump(level, f, separators=(",", ":"), sort_keys=True)
+    with open(f"data/largo_{LANG}.json", "w") as f:
+        json.dump(mins, f, separators=(",", ":"), sort_keys=True)
     print(n, "libros:", collections.Counter(level.values()))
 
 

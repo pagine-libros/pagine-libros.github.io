@@ -43,6 +43,7 @@
       const st = statsAll();
       st.chars += lastPageChars; st.ms += dt;
       st.days[today()] = (st.days[today()] || 0) + dt;
+      const lg = meta?.lang || 'it'; st.langs = st.langs || {}; st.langs[lg] = (st.langs[lg] || 0) + dt;
       const keys = Object.keys(st.days).sort(); while (keys.length > 120) delete st.days[keys.shift()];
       localStorage.setItem('pagine.stats', JSON.stringify(st));
       const goal = +(R.goal || 0), before = (st.days[today()] - dt) / 60000;
@@ -161,7 +162,7 @@
     if (!auto) stopListen();
     if (page < pages - 1) { page++; move(); }
     else if (ch < book.ch.length - 1) { renderChapter(ch + 1, 0); }
-    else { toast('🎉 ¡Terminaste el libro!'); saveProg(book.id, { done: true, p: 100 }); }
+    else { toast('🎉 ¡Terminaste el libro!'); saveProg(book.id, { done: true, p: 100, fin: Date.now() }); }
   }
   function prev() {
     stopListen();
@@ -310,8 +311,11 @@
       if (t.closest('[data-listen]')) return toggleListen();
       if (t.closest('[data-play]')) return playing ? pauseListen() : startListen();
       if (t.closest('[data-stop]')) return stopListen(true);
+      if (t.closest('[data-sleepbtn]')) return sleepMenu();
+      const sl = t.closest('[data-sleep]'); if (sl) { setSleep(sl.dataset.sleep); $('.rd-sleep').hidden = true; if (sleep) toast(sleep.at ? `🌙 La lectura se pausará en ${sl.dataset.sleep} minutos` : '🌙 La lectura se pausará al terminar el capítulo'); if (sleep && !playing) startListen(); return; }
       if (t.closest('[data-rate]')) { const rs = [0.8, 1, 1.2, 1.5]; R.rate = rs[(rs.indexOf(R.rate || 1) + 1) % rs.length]; saveR(); updatePlayer(); if (playing) { speechSynthesis.cancel(); speakBlock(); } return; }
-      if (t.closest('.rd-word, .rd-player, .rd-panel, .rd-top, .rd-bottom, a')) return;
+      if (t.closest('.rd-word, .rd-player, .rd-sleep, .rd-panel, .rd-top, .rd-bottom, a')) return;
+      if (!$('.rd-sleep').hidden) { $('.rd-sleep').hidden = true; return; }
       if (!book) return;
       if (!$('#rdToc').hidden || !$('#rdAa').hidden) return closePanels();
       if (!$('.rd-word').hidden) return hideWord();
@@ -393,12 +397,35 @@
     });
     return out;
   }
+  /* ---------- Temporizador para dormir ---------- */
+  let sleep = null, sleepTick = 0; // { at: hora de parar } o { ch: capítulo al terminar }
+  function setSleep(v) {
+    clearInterval(sleepTick); sleep = null;
+    if (v === 'ch') sleep = { ch };
+    else if (+v) { sleep = { at: Date.now() + v * 60000 }; sleepTick = setInterval(checkSleep, 5000); }
+    updatePlayer();
+  }
+  function checkSleep() {
+    if (!sleep?.at) return;
+    if (Date.now() >= sleep.at) { setSleep(0); if (playing) { pauseListen(); toast('🌙 Se pausó la lectura. ¡Buenas noches!'); } }
+    else updatePlayer();
+  }
+  function sleepMenu() {
+    const box = $('.rd-sleep');
+    if (!box.hidden) { box.hidden = true; return; }
+    const cur = sleep?.ch !== undefined ? 'ch' : sleep?.at ? Math.round((sleep.at - Date.now()) / 60000) : 0;
+    box.innerHTML = `<h4>🌙 Dejar de leer en…</h4><div class="sl-g">${[15, 30, 45].map(m => `<button data-sleep="${m}">${m} min</button>`).join('')}
+      <button class="sl-w ${cur === 'ch' ? 'on' : ''}" data-sleep="ch">Al terminar el capítulo</button>
+      ${sleep ? `<button class="sl-w" data-sleep="0">Apagar temporizador${sleep.at ? ` (quedan ${cur} min)` : ''}</button>` : ''}</div>`;
+    box.hidden = false;
+  }
   function speakBlock() {
     if (!playing) return;
     $('.rd-content .speaking')?.classList.remove('speaking');
+    if (blockIdx >= blocks.length && sleep?.ch !== undefined) { setSleep(0); pauseListen(); toast('🌙 Terminó el capítulo. ¡Buenas noches!'); return; }
     if (blockIdx >= blocks.length) {
       if (ch < book.ch.length - 1) { renderChapter(ch + 1, 0); collectBlocks(); blockIdx = 0; return setTimeout(speakBlock, 300); }
-      stopListen(true); toast('🎉 ¡Terminaste el libro!'); saveProg(book.id, { done: true, p: 100 }); return;
+      stopListen(true); toast('🎉 ¡Terminaste el libro!'); saveProg(book.id, { done: true, p: 100, fin: Date.now() }); return;
     }
     const b = blocks[blockIdx];
     b.classList.add('speaking');
@@ -429,7 +456,7 @@
     if (!el().classList.contains('listening')) return;
     playing = false; synth?.cancel();
     $('.rd-content .speaking')?.classList.remove('speaking');
-    if (hide !== false) el().classList.remove('listening');
+    if (hide !== false) { el().classList.remove('listening'); setSleep(0); $('.rd-sleep').hidden = true; }
     updatePlayer();
   }
   function toggleListen() { el().classList.contains('listening') ? stopListen(true) : startListen(); }
@@ -437,6 +464,9 @@
     $('[data-play]').innerHTML = playing ? '⏸' : '▶';
     $('[data-play]').setAttribute('aria-label', playing ? 'Pausar' : 'Seguir escuchando');
     $('[data-rate]').textContent = `${String(R.rate || 1).replace('.', ',')}×`;
+    const sb = $('[data-sleepbtn]');
+    sb.classList.toggle('on', !!sleep);
+    sb.textContent = sleep?.at ? `🌙 ${Math.max(1, Math.ceil((sleep.at - Date.now()) / 60000))}` : sleep ? '🌙 Cap.' : '🌙';
   }
 
   /* ================= Tocar una palabra ================= */
@@ -670,7 +700,7 @@
     if (p === null) delete all[id]; else all[id] = Object.assign(all[id] || {}, p, { t: Date.now() });
     localStorage.setItem('pagine.prog', JSON.stringify(all));
   }
-  window.PagineReader = { open, close, bind, progress: progAll, setProgress, stats: { speed, streak, minutesToday }, isOpen: () => !el().hidden, words: Words, say: sayWord,
+  window.PagineReader = { open, close, bind, progress: progAll, setProgress, stats: { speed, streak, minutesToday, all: statsAll }, isOpen: () => !el().hidden, words: Words, say: sayWord,
     marks: Marks, markColors: MCOLORS,
     goal(v) { if (v !== undefined) { R.goal = v; saveR(); } return +(R.goal || 0); } };
 })();
