@@ -27,6 +27,10 @@ Estado actual: versión 0.7 publicada (catálogo, pantalla principal, lector, vo
    - Al tocarlo se abre un menú: 🇮🇹 Italiano · 🇪🇸 Español · 🇬🇧 English (el activo resaltado).
    - Quitar la tarjeta grande de Inicio («Clásicos en italiano…» con las banderas).
    - Bocetos: bocetos/idioma-A.png (menú) y bocetos/idioma-C.png (siglas).
+11. [ ] 📖 «Continuar leyendo» como lista compacta (boceto bocetos/continuar-A.png):
+   - Una tarjeta con hasta 3 libros empezados en filas: portada chica, título, autor, cuándo, barra de avance, capítulo y botón ▶.
+   - Si hay más de 3: «Ver todos (N)» abre Biblioteca → Leyendo. Reemplaza la tarjeta grande y el estante «Seguir leyendo».
+   - Ya programado en la rama `diseno-continuar`, falta pasarlo a la app.
 
 ## Notas técnicas
 - La carpeta books pesa ~815 MB (it 1113, es 914, en 1203). GitHub Pages admite hasta 1 GB: antes de sumar más libros o idiomas, bajar el tope de inglés (PER_LANG en scripts/build_books.py) o mover los libros a otro alojamiento.
