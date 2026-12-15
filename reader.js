@@ -152,6 +152,7 @@
   function renderChapter(n, frac = 0) {
     ch = Math.max(0, Math.min(book.ch.length - 1, n));
     $('.rd-content').innerHTML = book.ch[ch].h;
+    paintMarks();
     $('.rd-content').querySelectorAll('img').forEach(img => img.addEventListener('load', () => layout(), { once: true }));
     layout(frac);
   }
@@ -175,6 +176,7 @@
   function openToc() {
     const p = $('#rdToc');
     p.innerHTML = `<div class="rd-ph"><b>Índice</b><button data-x aria-label="Cerrar">×</button></div>
+      <div class="rd-tabs"><button class="on">Índice</button><button data-tomarks>Subrayados (${Marks.of(book.id).length})</button></div>
       <form class="rd-find"><input type="search" placeholder="🔎 Buscar en el libro…" value="${esc(lastFind)}" aria-label="Buscar en el libro"></form>
       <div class="rd-hits" hidden></div>
       <ol>${book.ch.map((c, i) => `<li><button data-ch="${i}" class="${i === ch ? 'on' : ''}"><span>${esc(c.t || (i === 0 ? 'Inicio' : `Parte ${i + 1}`))}</span><small>${Math.round(c.start / book.total * 100)}%</small></button></li>`).join('')}</ol>`;
@@ -270,7 +272,9 @@
       return;
     }
     const p = progAll()[id];
-    renderChapter(p?.ch || 0, p?.f || 0);
+    const jump = opts.jump;
+    if (jump && book.ch[jump.ch]) { renderChapter(jump.ch, 0); goToMark(jump.mid); }
+    else renderChapter(p?.ch || 0, p?.f || 0);
     setTimeout(() => uiOn && toggleUI(false), 2200);
   }
 
@@ -292,6 +296,10 @@
       if (t.closest('[data-toc]')) return openToc();
       if (t.closest('[data-aa]')) return openAa();
       if (t.closest('[data-x]')) return closePanels();
+      if (t.closest('[data-tomarks]')) return openMarks();
+      if (t.closest('[data-totoc]')) return openToc();
+      const gm = t.closest('[data-gomark]'); if (gm) { const [c, mid] = gm.dataset.gomark.split(':'); closePanels(); renderChapter(+c, 0); return goToMark(mid); }
+      const hn = t.closest('.hl-note'); if (hn) { const m = Marks.of(book.id).find(x => x.mid === hn.dataset.mid); if (m) markEditor(m.text); return; }
       const hit = t.closest('[data-hit]'); if (hit) { const [i, k] = hit.dataset.hit.split(':').map(Number); return goHit(i, k); }
       const c = t.closest('[data-ch]'); if (c) { closePanels(); renderChapter(+c.dataset.ch, 0); return; }
       const sz = t.closest('[data-size]'); if (sz) { R.size = Math.max(14, Math.min(32, R.size + +sz.dataset.size)); return changed(); }
@@ -478,6 +486,7 @@
       <div class="rw-actions">
         <button class="btn2 sm" data-wsave>${saved ? '⭐ Guardada' : '☆ Guardar palabra'}</button>
         <button class="btn2 sm" data-wsent>Traducir la oración</button>
+        <button class="btn2 sm" data-wmark>${markOf(sentence) ? '🖍️ Editar subrayado' : '🖍️ Subrayar'}</button>
         <button class="btn2 sm" data-wpar>${blockEl?.nextElementSibling?.classList.contains('bil') ? 'Quitar traducción' : '🇪🇸 Párrafo en español'}</button>
         <a class="btn2 sm" href="https://www.wordreference.com/ites/${encodeURIComponent(word.toLowerCase())}" target="_blank" rel="noopener">📖 Diccionario</a>
       </div>`;
@@ -505,6 +514,7 @@
         toast(on ? '⭐ Guardada en Mis palabras' : 'Quitada de Mis palabras');
         return;
       }
+      if (e.target.closest('[data-wmark]')) return markEditor(sentence);
       if (e.target.closest('[data-wpar]')) { hideWord(); return toggleParagraph(blockEl); }
       if (e.target.closest('[data-wsent]')) {
         const sent = $('.rw-sent', box); sent.hidden = false;
@@ -515,6 +525,85 @@
       }
     };
   }
+  /* ---------- Subrayados y notas ---------- */
+  const MCOLORS = { amarillo: '#ffe58a', rosa: '#ffc2dc', verde: '#bdf0cf', azul: '#bfe0ff' };
+  const Marks = {
+    all: () => JSON.parse(localStorage.getItem('pagine.marks') || '{}'),
+    save: a => localStorage.setItem('pagine.marks', JSON.stringify(a)),
+    of: id => Marks.all()[id] || [],
+    put(id, m) {
+      const a = Marks.all(); const list = a[id] || (a[id] = []);
+      const i = list.findIndex(x => x.mid === m.mid);
+      if (i >= 0) list[i] = m; else list.push(m);
+      Marks.save(a);
+    },
+    del(id, mid) { const a = Marks.all(); a[id] = (a[id] || []).filter(x => x.mid !== mid); if (!a[id].length) delete a[id]; Marks.save(a); },
+    titles: () => JSON.parse(localStorage.getItem('pagine.marktitles') || '{}'),
+  };
+  const markOf = text => book && Marks.of(book.id).find(m => m.ch === ch && m.text === text);
+  const rxFor = text => new RegExp(text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ +/g, '\\s+'));
+  // Envuelve un texto (aunque cruce cursivas u otras etiquetas) con <mark>
+  function wrapText(root, text, make) {
+    const nodes = []; let all = '';
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { if (w.currentNode.parentElement.closest('.bil, mark.hl')) continue; nodes.push([w.currentNode, all.length]); all += w.currentNode.textContent; }
+    const m = rxFor(text).exec(all); if (!m) return [];
+    const a = m.index, b = a + m[0].length, out = [];
+    for (const [node, base] of nodes) {
+      const end = base + node.textContent.length;
+      if (end <= a || base >= b) continue;
+      const range = document.createRange();
+      range.setStart(node, Math.max(0, a - base)); range.setEnd(node, Math.min(node.textContent.length, b - base));
+      const el = make(); range.surroundContents(el); out.push(el);
+    }
+    return out;
+  }
+  function paintMarks() {
+    const content = $('.rd-content');
+    for (const m of Marks.of(book.id).filter(x => x.ch === ch)) {
+      const els = wrapText(content, m.text, () => { const e = document.createElement('mark'); e.className = 'hl'; e.dataset.mid = m.mid; e.style.setProperty('--hl', MCOLORS[m.color] || MCOLORS.amarillo); return e; });
+      if (m.note && els.length) els[els.length - 1].insertAdjacentHTML('afterend', `<sup class="hl-note" data-mid="${m.mid}" title="${esc(m.note)}">📝</sup>`);
+    }
+  }
+  function goToMark(mid) {
+    const mk = $(`.rd-content mark.hl[data-mid="${mid}"]`); if (!mk) return;
+    const left = mk.getBoundingClientRect().left - $('.rd-content').getBoundingClientRect().left;
+    page = Math.max(0, Math.min(pages - 1, Math.floor((left + 1) / stride))); move(false);
+  }
+  function repaint() { const pg = page; const c = $('.rd-content'); c.innerHTML = book.ch[ch].h; paintMarks(); layout(); page = Math.min(pg, pages - 1); move(false); }
+  function markEditor(text) {
+    const box = $('.rd-word');
+    const m = markOf(text) || { mid: Date.now().toString(36), ch, text, color: 'amarillo', note: '', t: Date.now() };
+    const isNew = !markOf(text);
+    box.innerHTML = `
+      <div class="rw-head"><b>🖍️ Subrayar</b><button class="rw-x" data-wclose aria-label="Cerrar">×</button></div>
+      <p class="mk-txt" style="--hl:${MCOLORS[m.color]}">«${esc(text.length > 260 ? text.slice(0, 260) + '…' : text)}»</p>
+      <div class="mk-cols">${Object.entries(MCOLORS).map(([k, c]) => `<button data-mc="${k}" class="${m.color === k ? 'on' : ''}" style="background:${c}" aria-label="${k}"></button>`).join('')}</div>
+      <textarea class="mk-note" rows="2" placeholder="Escribe una nota (opcional)…">${esc(m.note || '')}</textarea>
+      <div class="rw-actions">${isNew ? '' : '<button class="btn2 sm" data-mdel>🗑️ Quitar</button>'}<button class="btn sm" data-msave>Guardar</button></div>`;
+    box.hidden = false;
+    box.onclick = e => {
+      e.stopPropagation();
+      if (e.target.closest('[data-wclose]')) return hideWord();
+      const c = e.target.closest('[data-mc]');
+      if (c) { m.color = c.dataset.mc; box.querySelectorAll('[data-mc]').forEach(b => b.classList.toggle('on', b === c)); $('.mk-txt', box).style.setProperty('--hl', MCOLORS[m.color]); return; }
+      if (e.target.closest('[data-mdel]')) { Marks.del(book.id, m.mid); hideWord(); repaint(); toast('Subrayado quitado'); return; }
+      if (e.target.closest('[data-msave]')) {
+        m.note = $('.mk-note', box).value.trim(); m.t = Date.now(); m.title = meta.title;
+        Marks.put(book.id, m); hideWord(); repaint(); toast(isNew ? '🖍️ Subrayado' : 'Guardado');
+      }
+    };
+  }
+  function openMarks() {
+    const p = $('#rdToc');
+    const list = Marks.of(book.id).sort((a, b) => a.ch - b.ch || a.t - b.t);
+    p.innerHTML = `<div class="rd-ph"><b>🖍️ Subrayados</b><button data-x aria-label="Cerrar">×</button></div>
+      <div class="rd-tabs"><button data-totoc>Índice</button><button class="on">Subrayados (${list.length})</button></div>
+      ${list.length ? list.map(m => `<button class="mk-item" data-gomark="${m.ch}:${m.mid}" style="--hl:${MCOLORS[m.color]}"><small>${esc(book.ch[m.ch]?.t || `Parte ${m.ch + 1}`)}</small><span>${esc(m.text.length > 180 ? m.text.slice(0, 180) + '…' : m.text)}</span>${m.note ? `<em>📝 ${esc(m.note)}</em>` : ''}</button>`).join('')
+        : '<p class="rd-hn">Todavía no subrayaste nada. Toca una palabra y elige «🖍️ Subrayar».</p>'}`;
+    closePanels(); p.hidden = false;
+  }
+
   // Modo bilingüe: el párrafo traducido aparece debajo del original, sin perder la página.
   function relayoutKeep() { const pg = page; layout(); page = Math.min(pg, pages - 1); move(false); }
   async function toggleParagraph(blockEl) {
@@ -571,5 +660,6 @@
     localStorage.setItem('pagine.prog', JSON.stringify(all));
   }
   window.PagineReader = { open, close, bind, progress: progAll, setProgress, stats: { speed, streak, minutesToday }, isOpen: () => !el().hidden, words: Words, say: sayWord,
+    marks: Marks, markColors: MCOLORS,
     goal(v) { if (v !== undefined) { R.goal = v; saveR(); } return +(R.goal || 0); } };
 })();

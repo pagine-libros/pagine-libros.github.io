@@ -11,7 +11,7 @@
   const SCOPES = 'openid email profile https://www.googleapis.com/auth/drive.appdata';
   const FILE = 'pagine-respaldo.json';
   const DAY = 20 * 3600e3; // "una vez al día" con un poco de margen
-  const KEYS = ['pagine.settings', 'pagine.lib', 'pagine.prog', 'pagine.words', 'pagine.stats', 'pagine.reader'];
+  const KEYS = ['pagine.settings', 'pagine.lib', 'pagine.prog', 'pagine.words', 'pagine.stats', 'pagine.reader', 'pagine.marks'];
 
   const st = () => JSON.parse(localStorage.getItem('pagine.sync') || '{}');
   const setSt = p => localStorage.setItem('pagine.sync', JSON.stringify(Object.assign(st(), p)));

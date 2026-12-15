@@ -427,7 +427,7 @@
     load();
   }
 
-  const libTabs = on => `<nav class="libtabs"><a href="#/biblioteca" class="${on === 'libros' ? 'on' : ''}">📚 Libros</a><a href="#/palabras" class="${on === 'palabras' ? 'on' : ''}">⭐ Mis palabras (${PagineReader.words.all().length})</a></nav>`;
+  const libTabs = on => `<nav class="libtabs"><a href="#/biblioteca" class="${on === 'libros' ? 'on' : ''}">📚 Libros</a><a href="#/palabras" class="${on === 'palabras' ? 'on' : ''}">⭐ Palabras (${PagineReader.words.all().length})</a><a href="#/subrayados" class="${on === 'marcas' ? 'on' : ''}">🖍️ Subrayados</a></nav>`;
 
   function renderWords() {
     setTab('biblioteca');
@@ -447,6 +447,26 @@
       const card = e.target.closest('.wcard'); if (!card) return;
       if (e.target.closest('[data-say]')) PagineReader.say(card.dataset.w);
       if (e.target.closest('[data-del]')) { PagineReader.words.remove(card.dataset.w); renderWords(); }
+    };
+  }
+
+  /* ================= Subrayados de todos los libros ================= */
+  async function renderMarks() {
+    setTab('biblioteca');
+    const all = PagineReader.marks.all(), C = PagineReader.markColors;
+    const ids = Object.keys(all).sort((a, b) => Math.max(...all[b].map(m => m.t)) - Math.max(...all[a].map(m => m.t)));
+    const n = ids.reduce((t, id) => t + all[id].length, 0);
+    view.innerHTML = `${libTabs('marcas')}
+      <div class="page-head"><h1>🖍️ Subrayados</h1><p>${n ? `${n} ${n === 1 ? 'subrayado' : 'subrayados'} en ${ids.length} ${ids.length === 1 ? 'libro' : 'libros'}` : 'Mientras lees, toca una palabra y elige «🖍️ Subrayar» para guardar frases con color y notas.'}</p></div>
+      <div class="marks">${ids.map(id => `
+        <section class="mk-book"><h3>${esc(all[id][0].title || 'Libro')}</h3>
+          ${all[id].sort((a, b) => a.ch - b.ch || a.t - b.t).map(m => `<button class="mk-item" data-jump="${id}:${m.ch}:${m.mid}" style="--hl:${C[m.color] || C.amarillo}"><span>${esc(m.text)}</span>${m.note ? `<em>📝 ${esc(m.note)}</em>` : ''}<small>${esc(ago(m.t))}</small></button>`).join('')}
+        </section>`).join('')}</div>`;
+    view.querySelector('.marks').onclick = e => {
+      const j = e.target.closest('[data-jump]'); if (!j) return;
+      const [id, c, mid] = j.dataset.jump.split(':');
+      sessionStorage.setItem('pagine.jump', JSON.stringify({ id, ch: +c, mid }));
+      location.hash = `#/leer/${id}`;
     };
   }
 
@@ -891,7 +911,9 @@
     if (kind === 'leer' && arg) {
       findBook(arg).then(b => {
         if (!b) { location.hash = '#/'; return; }
-        PagineReader.open(b.id, b, { toast, onClose: () => { navCount > 0 ? history.back() : (location.hash = '#/'); } });
+        let jump = JSON.parse(sessionStorage.getItem('pagine.jump') || 'null'); sessionStorage.removeItem('pagine.jump');
+        if (jump && String(jump.id) !== String(b.id)) jump = null;
+        PagineReader.open(b.id, b, { jump, toast, onClose: () => { navCount > 0 ? history.back() : (location.hash = '#/'); } });
       });
       return;
     }
@@ -904,6 +926,7 @@
       empty: 'Nada por aquí todavía. Guarda libros con «🤍 Guardar» o empieza a leer uno.' });
     if (kind === 'palabras') return renderWords();
     if (kind === 'repaso') return renderReview();
+    if (kind === 'subrayados') return renderMarks();
     if (kind === 'categorias') return renderCategories();
     if (kind === 'buscar') return renderSearchPage();
     if (kind === 'ajustes') return renderSettings();
