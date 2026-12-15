@@ -577,7 +577,10 @@
     view.innerHTML = `
       <div class="page-head"><h1>Ajustes</h1><p>Personaliza la app a tu gusto.</p></div>
       <div class="settings">
-        <div class="card"><div class="lbl">Color del tema</div>
+        <details class="card fold" id="foldTema" ${sessionStorage.getItem('pagine.fold.tema') ? 'open' : ''}>
+          <summary><span class="fold-ic" style="background:linear-gradient(135deg,var(--acc),var(--card2))">🎨</span><div><b>Tema</b><small>${esc(S.palette === 'custom' ? 'Mi color' : PAL[S.palette]?.n || '')} · ${{ claro: 'Claro', oscuro: 'Oscuro', sistema: 'Sistema' }[S.mode]} · Esquinas ${S.shape}${S.pastelCovers ? ' · Portadas pastel' : ''}</small></div><span class="fold-ch">⌄</span></summary>
+          <div class="fold-body">
+          <div class="lbl">Color</div>
           <div class="swg" id="palG">${Object.entries(PAL).map(([k, p]) => `
             <button class="swb ${S.palette === k ? 'on' : ''}" data-k="${k}"><i style="background:linear-gradient(135deg,${p.L[2]} 50%,${p.L[3]} 50%)"></i>${p.n}</button>`).join('')}
             <label class="swb ${S.palette === 'custom' ? 'on' : ''}" style="cursor:pointer">
@@ -592,10 +595,10 @@
           <div class="seg" id="shapeSeg">${[['recta', '▢ Recta'], ['redonda', '▢ Redonda'], ['burbuja', '◯ Burbuja']].map(([k, l]) =>
             `<button data-sh="${k}" class="${S.shape === k ? 'on' : ''}">${l}</button>`).join('')}</div>
           <p class="muted" style="font-size:12.5px;margin:10px 0 0">«Sistema» sigue el modo claro u oscuro de tu dispositivo.</p>
-        </div>
-        <div class="card"><div class="lbl">Portadas</div>
+          <div class="lbl" style="margin-top:18px">Portadas</div>
           <button class="setrow" id="sCovers"><div><b>Siempre portadas pastel</b><small>Usa las portadas de colores de la app en vez de las originales de cada libro</small></div><span class="sw ${S.pastelCovers ? 'on' : ''}"></span></button>
-        </div>
+          </div>
+        </details>
         <div class="card"><div class="lbl">Idioma de los libros</div>
           <div class="langrow">${LANGS.map(l => `<button class="chip ${l.code === S.lang ? 'on' : ''}" data-lang="${l.code}" ${l.enabled ? '' : 'disabled'}>
             ${l.flag} ${l.label}${l.enabled ? '' : ' · pronto'}</button>`).join('')}</div>
@@ -608,9 +611,10 @@
         <div class="card"><div class="lbl">Sin internet</div><div id="offBody"><p class="sync-p muted">Calculando…</p></div></div>
         <div class="card"><div class="lbl">Copia de seguridad</div><div id="syncBody"></div></div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.13</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.14</p>
       </div>`;
 
+    $('#foldTema').ontoggle = e => e.target.open ? sessionStorage.setItem('pagine.fold.tema', '1') : sessionStorage.removeItem('pagine.fold.tema');
     $('#palG').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.palette = b.dataset.k; save(); applyTheme(); renderSettings(); };
     $('#custC').oninput = e => { S.custom = e.target.value; S.palette = 'custom'; save(); applyTheme(); };
     $('#custC').onchange = () => renderSettings();
