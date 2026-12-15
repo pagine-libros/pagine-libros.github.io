@@ -14,9 +14,9 @@ Estado actual: versión 0.7 publicada (catálogo, pantalla principal, lector, vo
    - [ ] Si se quiere OneDrive en vez de Google Drive: cambiar a cuenta Microsoft (MSAL).
    - Más adelante quizá: Supabase para sincronizar al momento entre aparatos.
 ## Otras ideas
-4. [ ] 📗 Modo bilingüe: un toque muestra el párrafo traducido al español debajo del original.
+4. [x] (v0.11) 📗 Modo bilingüe: un toque muestra el párrafo traducido al español debajo del original.
 5. [ ] 🟢 Nivel de dificultad por libro (fácil, medio, difícil).
 6. [ ] 🖍️ Subrayar con colores y notas, con vista de todo lo marcado por libro.
-7. [ ] 🔎 Buscar una palabra o frase dentro del libro.
-8. [ ] 🎯 Meta diaria de lectura (por ejemplo 15 min) con aviso al cumplirla.
+7. [x] (v0.11) 🔎 Buscar una palabra o frase dentro del libro.
+8. [x] (v0.11) 🎯 Meta diaria de lectura (por ejemplo 15 min) con aviso al cumplirla.
 9. [ ] 🌍 Más idiomas: español e inglés (agregar "es" y "en" en LANGS de scripts/build_catalog.py, scripts/build_books.py y app.js).

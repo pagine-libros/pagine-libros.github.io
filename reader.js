@@ -45,6 +45,8 @@
       st.days[today()] = (st.days[today()] || 0) + dt;
       const keys = Object.keys(st.days).sort(); while (keys.length > 120) delete st.days[keys.shift()];
       localStorage.setItem('pagine.stats', JSON.stringify(st));
+      const goal = +(R.goal || 0), before = (st.days[today()] - dt) / 60000;
+      if (goal && before < goal && st.days[today()] / 60000 >= goal) toast(`🎯 ¡Cumpliste tu meta de hoy: ${goal} minutos!`);
     }
     lastTurn = now;
   }
@@ -173,9 +175,61 @@
   function openToc() {
     const p = $('#rdToc');
     p.innerHTML = `<div class="rd-ph"><b>Índice</b><button data-x aria-label="Cerrar">×</button></div>
+      <form class="rd-find"><input type="search" placeholder="🔎 Buscar en el libro…" value="${esc(lastFind)}" aria-label="Buscar en el libro"></form>
+      <div class="rd-hits" hidden></div>
       <ol>${book.ch.map((c, i) => `<li><button data-ch="${i}" class="${i === ch ? 'on' : ''}"><span>${esc(c.t || (i === 0 ? 'Inicio' : `Parte ${i + 1}`))}</span><small>${Math.round(c.start / book.total * 100)}%</small></button></li>`).join('')}</ol>`;
     closePanels(); p.hidden = false;
     p.querySelector('.on')?.scrollIntoView({ block: 'center' });
+    const form = $('.rd-find', p), inp = $('input', form);
+    form.onsubmit = e => { e.preventDefault(); inp.blur(); findInBook(inp.value); };
+    let ft; inp.oninput = () => { clearTimeout(ft); ft = setTimeout(() => findInBook(inp.value), 350); };
+    if (lastFind) findInBook(lastFind);
+  }
+
+  let lastFind = '', plain = null;
+  const norm = t => t.replace(/[^\x00-\x7f]/g, c => c.normalize('NFD')[0]).toLowerCase(); // mismo largo: así los resultados caen en su lugar
+  function findInBook(q) {
+    q = q.trim(); lastFind = q;
+    const p = $('#rdToc'), box = $('.rd-hits', p), list = $('ol', p);
+    if (q.length < 2) { box.hidden = true; list.hidden = false; return; }
+    if (!plain || plain.id !== book.id) {
+      const d = document.createElement('div');
+      plain = { id: book.id, ch: book.ch.map(c => { d.innerHTML = c.h; const t = d.textContent.replace(/\s+/g, ' '); return { t, n: norm(t) }; }) };
+    }
+    const nq = norm(q), hits = [];
+    plain.ch.forEach((c, i) => {
+      let k = 0, from = 0;
+      while (hits.length < 200 && (from = c.n.indexOf(nq, from)) >= 0) { hits.push({ i, k, at: from }); k++; from += nq.length; }
+    });
+    list.hidden = !!hits.length || false; box.hidden = false;
+    box.innerHTML = hits.length ? `<p class="rd-hn">${hits.length >= 200 ? 'Más de 200' : hits.length} ${hits.length === 1 ? 'resultado' : 'resultados'}</p>` + hits.map(h => {
+      const t = plain.ch[h.i].t, a = Math.max(0, h.at - 50), b = Math.min(t.length, h.at + nq.length + 70);
+      return `<button data-hit="${h.i}:${h.k}"><small>${esc(book.ch[h.i].t || `Parte ${h.i + 1}`)}</small><span>${a ? '…' : ''}${esc(t.slice(a, h.at))}<mark>${esc(t.slice(h.at, h.at + nq.length))}</mark>${esc(t.slice(h.at + nq.length, b))}…</span></button>`;
+    }).join('') : '<p class="rd-hn">No aparece en este libro.</p>';
+    if (!hits.length) list.hidden = false;
+  }
+  function goHit(i, k) {
+    closePanels();
+    renderChapter(i, 0);
+    const nq = norm(lastFind), content = $('.rd-content');
+    const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+    // juntar el texto del capítulo para encontrar la k-ésima coincidencia
+    const nodes = []; let all = '';
+    while (walker.nextNode()) { nodes.push([walker.currentNode, all.length]); all += walker.currentNode.textContent; }
+    const nAll = norm(all);
+    let at = -1, from = 0;
+    for (let j = 0; j <= k; j++) { at = nAll.indexOf(nq, from); if (at < 0) break; from = at + nq.length; }
+    if (at < 0) return;
+    const [node, base] = nodes.filter(([, b]) => b <= at).pop();
+    const range = document.createRange();
+    const off = Math.min(at - base, node.textContent.length);
+    range.setStart(node, off); range.setEnd(node, Math.min(node.textContent.length, off + nq.length));
+    const mk = document.createElement('mark'); mk.className = 'hit';
+    try { range.surroundContents(mk); } catch { return; }
+    const left = mk.getBoundingClientRect().left - content.getBoundingClientRect().left;
+    page = Math.max(0, Math.min(pages - 1, Math.floor((left + 1) / stride)));
+    move(false);
+    setTimeout(() => mk.classList.add('fade'), 2500);
   }
 
   function openAa() {
@@ -198,6 +252,7 @@
   let toast = msg => console.log(msg);
 
   async function open(id, info, opts = {}) {
+    if (!book || book.id !== id) lastFind = '';
     meta = info; onClose = opts.onClose; toast = opts.toast || toast;
     const r = el();
     r.hidden = false;
@@ -237,6 +292,7 @@
       if (t.closest('[data-toc]')) return openToc();
       if (t.closest('[data-aa]')) return openAa();
       if (t.closest('[data-x]')) return closePanels();
+      const hit = t.closest('[data-hit]'); if (hit) { const [i, k] = hit.dataset.hit.split(':').map(Number); return goHit(i, k); }
       const c = t.closest('[data-ch]'); if (c) { closePanels(); renderChapter(+c.dataset.ch, 0); return; }
       const sz = t.closest('[data-size]'); if (sz) { R.size = Math.max(14, Math.min(32, R.size + +sz.dataset.size)); return changed(); }
       const th = t.closest('[data-rtheme]'); if (th) { R.theme = th.dataset.rtheme; return changed(); }
@@ -279,6 +335,7 @@
     });
     document.addEventListener('keydown', e => {
       if (r.hidden || !book) return;
+      if (e.target.closest('input, textarea')) return;
       if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); next(); }
       else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); prev(); }
       else if (e.key === 'Escape') { $('#rdToc').hidden && $('#rdAa').hidden ? close() : closePanels(); }
@@ -386,7 +443,7 @@
     const word = txt.slice(a, b);
     const sentences = full.match(/[^.!?;]+[.!?;»”]*/g) || [full];
     const sentence = (sentences.find(s => s.includes(word)) || full).trim();
-    return { word, rect, sentence };
+    return { word, rect, sentence, blockEl };
   }
 
   const tcache = new Map();
@@ -411,7 +468,7 @@
     if (playing) { playing = false; updatePlayer(); }
   }
 
-  function showWord({ word, rect, sentence }) {
+  function showWord({ word, rect, sentence, blockEl }) {
     const box = $('.rd-word');
     const saved = Words.has(word);
     box.innerHTML = `
@@ -421,6 +478,7 @@
       <div class="rw-actions">
         <button class="btn2 sm" data-wsave>${saved ? '⭐ Guardada' : '☆ Guardar palabra'}</button>
         <button class="btn2 sm" data-wsent>Traducir la oración</button>
+        <button class="btn2 sm" data-wpar>${blockEl?.nextElementSibling?.classList.contains('bil') ? 'Quitar traducción' : '🇪🇸 Párrafo en español'}</button>
         <a class="btn2 sm" href="https://www.wordreference.com/ites/${encodeURIComponent(word.toLowerCase())}" target="_blank" rel="noopener">📖 Diccionario</a>
       </div>`;
     box.hidden = false;
@@ -447,6 +505,7 @@
         toast(on ? '⭐ Guardada en Mis palabras' : 'Quitada de Mis palabras');
         return;
       }
+      if (e.target.closest('[data-wpar]')) { hideWord(); return toggleParagraph(blockEl); }
       if (e.target.closest('[data-wsent]')) {
         const sent = $('.rw-sent', box); sent.hidden = false;
         sent.innerHTML = `<i>${esc(sentence)}</i><div class="rw-st"><span class="spin sm"></span> Traduciendo…</div>`;
@@ -456,6 +515,31 @@
       }
     };
   }
+  // Modo bilingüe: el párrafo traducido aparece debajo del original, sin perder la página.
+  function relayoutKeep() { const pg = page; layout(); page = Math.min(pg, pages - 1); move(false); }
+  async function toggleParagraph(blockEl) {
+    if (!blockEl) return;
+    const nx = blockEl.nextElementSibling;
+    if (nx?.classList.contains('bil')) { nx.remove(); return relayoutKeep(); }
+    const box = document.createElement('div');
+    box.className = 'bil'; box.lang = 'es';
+    box.innerHTML = '<span class="spin sm"></span> Traduciendo…';
+    blockEl.after(box); relayoutKeep();
+    const full = blockEl.textContent.replace(/\s+/g, ' ').trim();
+    const parts = []; let cur = '';
+    for (const sn of full.match(/[^.!?;]+[.!?;»”]*\s*/g) || [full]) {
+      if ((cur + sn).length > 450 && cur) { parts.push(cur); cur = ''; }
+      cur += sn.length > 450 ? sn.slice(0, 450) : sn;
+    }
+    if (cur.trim()) parts.push(cur);
+    try {
+      const out = [];
+      for (const q of parts) out.push((await translate(q.trim())).main);
+      box.innerHTML = `<span class="bil-f">🇪🇸</span> ${esc(out.join(' '))}`;
+    } catch { box.textContent = 'Sin conexión para traducir.'; }
+    if (box.isConnected) relayoutKeep();
+  }
+
   function hideWord() { const b = $('.rd-word'); if (b) b.hidden = true; }
 
   /* ================= Mis palabras ================= */
@@ -486,5 +570,6 @@
     if (p === null) delete all[id]; else all[id] = Object.assign(all[id] || {}, p, { t: Date.now() });
     localStorage.setItem('pagine.prog', JSON.stringify(all));
   }
-  window.PagineReader = { open, close, bind, progress: progAll, setProgress, stats: { speed, streak, minutesToday }, isOpen: () => !el().hidden, words: Words, say: sayWord };
+  window.PagineReader = { open, close, bind, progress: progAll, setProgress, stats: { speed, streak, minutesToday }, isOpen: () => !el().hidden, words: Words, say: sayWord,
+    goal(v) { if (v !== undefined) { R.goal = v; saveR(); } return +(R.goal || 0); } };
 })();

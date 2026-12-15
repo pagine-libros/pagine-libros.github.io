@@ -253,12 +253,20 @@
 
   /* ================= Vistas ================= */
 
+  function goalHTML() {
+    const g = PagineReader.goal(); if (!g) return '';
+    const m = PagineReader.stats.minutesToday(), f = Math.min(1, m / g), st = PagineReader.stats.streak();
+    return `<div class="goal ${f >= 1 ? 'ok' : ''}"><div class="goal-ring" style="--f:${f}"><span>${f >= 1 ? '✓' : m}</span></div>
+      <div><b>${f >= 1 ? '🎯 ¡Meta de hoy cumplida!' : `Hoy llevas ${m} de ${g} minutos`}</b><small>${f >= 1 ? 'Muy bien, sigue así' : `Te faltan ${g - m} min para tu meta`}${st > 1 ? ` · 🔥 ${st} días seguidos` : ''}</small></div></div>`;
+  }
+
   function renderHome() {
     setTab('inicio');
     const lang = LANGS.find(l => l.code === S.lang);
     view.innerHTML = `
       ${mobileSearch()}
       <div class="sync-nudge" id="syncNudge" hidden></div>
+      ${goalHTML()}
       <section class="continue" id="continueCard" hidden></section>
       <section class="hero">
         <div>
@@ -547,10 +555,15 @@
           <div class="langrow">${LANGS.map(l => `<button class="chip ${l.code === S.lang ? 'on' : ''}" data-lang="${l.code}" ${l.enabled ? '' : 'disabled'}>
             ${l.flag} ${l.label}${l.enabled ? '' : ' · pronto'}</button>`).join('')}</div>
         </div>
+        <div class="card"><div class="lbl">Meta diaria de lectura</div>
+          <div class="seg" id="goalSeg">${[[0, 'Sin meta'], [10, '10 min'], [15, '15 min'], [20, '20 min'], [30, '30 min']].map(([k, l]) =>
+            `<button data-g="${k}" class="${PagineReader.goal() === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+          <p class="muted" style="font-size:12.5px;margin:10px 0 0">Te aviso cuando la cumplas y ves tu avance del día en Inicio.</p>
+        </div>
         <div class="card"><div class="lbl">Sin internet</div><div id="offBody"><p class="sync-p muted">Calculando…</p></div></div>
         <div class="card"><div class="lbl">Copia de seguridad</div><div id="syncBody"></div></div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.10</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.11</p>
       </div>`;
 
     $('#palG').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.palette = b.dataset.k; save(); applyTheme(); renderSettings(); };
@@ -559,6 +572,7 @@
     $('#modeSeg').onclick = e => { const m = e.target.dataset.m; if (!m) return; S.mode = m; save(); applyTheme(); renderSettings(); };
     $('#shapeSeg').onclick = e => { const s = e.target.dataset.sh; if (!s) return; S.shape = s; save(); applyTheme(); renderSettings(); };
     view.querySelector('.langrow').onclick = e => { const b = e.target.closest('[data-lang]'); if (!b || b.disabled) return; S.lang = b.dataset.lang; save(); renderSettings(); };
+    $('#goalSeg').onclick = e => { const g = e.target.dataset.g; if (g === undefined) return; PagineReader.goal(+g); toast(+g ? `🎯 Meta: ${g} minutos al día` : 'Meta quitada'); renderSettings(); };
     $('#sCovers').onclick = () => { S.pastelCovers = !S.pastelCovers; save(); renderSettings(); };
     bindSecurity();
     renderSync();
