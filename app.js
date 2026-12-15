@@ -592,7 +592,7 @@
         <div class="card"><div class="lbl">Sin internet</div><div id="offBody"><p class="sync-p muted">Calculando…</p></div></div>
         <div class="card"><div class="lbl">Copia de seguridad</div><div id="syncBody"></div></div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.16</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.17</p>
       </div>`;
 
     $('#foldTema').ontoggle = e => e.target.open ? sessionStorage.setItem('pagine.fold.tema', '1') : sessionStorage.removeItem('pagine.fold.tema');

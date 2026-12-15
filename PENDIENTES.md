@@ -10,7 +10,7 @@ Estado actual: versión 0.7 publicada (catálogo, pantalla principal, lector, vo
    - [x] "Entrar con Google" en Ajustes y copia en Google Drive (carpeta oculta de la app): automática 1 vez al día y botón manual.
    - [x] Restaurar al cambiar de teléfono (al entrar ofrece cargar la copia encontrada).
    - [x] Copia en archivo: descargar y cargar.
-   - [ ] Falta: crear el ID de cliente en Google Cloud y ponerlo en config.js.
+   - [x] ID de cliente de Google puesto en config.js (v0.17, 15 dic).
    - [ ] Si se quiere OneDrive en vez de Google Drive: cambiar a cuenta Microsoft (MSAL).
    - Más adelante quizá: Supabase para sincronizar al momento entre aparatos.
 ## Otras ideas
