@@ -474,3 +474,10 @@ body.reading > *:not(#reader):not(#toast):not(#modal):not(#lock) { display: none
 .cf-p { margin: 0 0 18px; text-align: center; font-size: 14.5px; line-height: 1.5; }
 .cf-b { display: flex; gap: 10px; width: 100%; }
 .cf-b > * { flex: 1; }
+
+/* ---- Sin internet y versión nueva ---- */
+.dltag { position: absolute; right: 6px; bottom: 10px; z-index: 2; width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,.92); color: #6b5bd2; font-size: 12px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.btn2.on[data-dl] { background: var(--card2); }
+body.offline #view::before { content: "📴 Sin internet · puedes leer tus libros descargados"; display: block; margin: 12px var(--pad) 0; padding: 9px 14px; border-radius: var(--rc); background: var(--card2); font-weight: 700; font-size: 13.5px; text-align: center; }
+.updbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + var(--sb)); z-index: 55; display: flex; align-items: center; gap: 12px; background: var(--card); box-shadow: var(--shadow), 0 6px 24px rgba(40,30,70,.18); border-radius: 999px; padding: 8px 8px 8px 18px; font-weight: 700; font-size: 14px; width: max-content; max-width: calc(100% - 24px); }
+@media (min-width: 761px) { .updbar { bottom: 24px; } }

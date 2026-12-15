@@ -162,6 +162,31 @@
     return { count: books.length, next: books.length > page * PAGE, books: books.slice((page - 1) * PAGE, page * PAGE) };
   }
 
+  /* ================= Libros descargados (sin internet) ================= */
+  const OFF = {
+    set: new Set(), ok: 'caches' in window,
+    key: id => new URL(`books/${id}.json.gz`, location.href).pathname,
+    async refresh() {
+      if (!this.ok) return this.set;
+      const keys = await (await caches.open('pagine-libros')).keys();
+      this.set = new Set(keys.map(r => (r.url.match(/books\/(\d+)\.json\.gz/) || [])[1]).filter(Boolean).map(Number));
+      return this.set;
+    },
+    has(id) { return this.set.has(Number(id)); },
+    async add(id) {
+      const c = await caches.open('pagine-libros');
+      const res = await fetch(`books/${id}.json.gz`, { cache: 'no-cache' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      await c.put(this.key(id), res);
+      this.set.add(Number(id));
+      if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+    },
+    async remove(id) { await (await caches.open('pagine-libros')).delete(this.key(id)); this.set.delete(Number(id)); },
+    async clear() { await caches.delete('pagine-libros'); this.set.clear(); },
+    async size() { const e = await navigator.storage?.estimate?.().catch(() => null); return e ? e.usage : 0; },
+  };
+  const offReady = OFF.refresh().catch(() => OFF.set);
+
   /* ================= Mi biblioteca ================= */
   let LIB = JSON.parse(localStorage.getItem('pagine.lib') || '[]');
   const inLib = id => LIB.includes(Number(id));
@@ -200,7 +225,8 @@
   const progOf = id => (window.PagineReader ? PagineReader.progress()[id] : null);
   const bookHTML = (b, showProg) => {
     const p = showProg && progOf(b.id);
-    const cov = coverHTML(b).replace(/<\/div>$/, p ? `<span class="ptag">${p.done ? '✓' : (p.p || 0) + '%'}</span><span class="pbar"><i style="width:${p.done ? 100 : p.p || 0}%"></i></span></div>` : '</div>');
+    const dl = OFF.has(b.id) ? '<span class="dltag" title="Disponible sin internet">⬇</span>' : '';
+    const cov = coverHTML(b).replace(/<\/div>$/, dl + (p ? `<span class="ptag">${p.done ? '✓' : (p.p || 0) + '%'}</span><span class="pbar"><i style="width:${p.done ? 100 : p.p || 0}%"></i></span></div>` : '</div>'));
     return `<button class="book" data-id="${b.id}" aria-label="${esc(b.title)}">
       ${cov}
       <span class="title">${esc(b.title)}</span>
@@ -342,13 +368,14 @@
       if (lf === 'leyendo') return started.filter(id => !pr[id].done);
       if (lf === 'terminados') return started.filter(id => pr[id].done);
       if (lf === 'porleer') return LIB.filter(id => !pr[id]);
+      if (lf === 'descargados') return [...new Set([...started, ...LIB, ...OFF.set])].filter(id => OFF.has(id));
       return [...new Set([...started, ...LIB])];
     };
     view.innerHTML = `
       ${search ? mobileSearch(search) : ''}
       ${lib ? libTabs('libros') : author ? '' : chipsHTML(slug)}
       <div class="page-head"><h1>${esc(title)}</h1><p id="listInfo">${esc(subtitle)}</p></div>
-      ${lib ? `<div class="chips libf" id="libf">${[['todos', 'Todos'], ['leyendo', '📖 Leyendo'], ['porleer', '🔖 Por leer'], ['terminados', '✓ Terminados']].map(([k, l]) => `<button class="chip ${k === lf ? 'on' : ''}" data-lf="${k}">${l}</button>`).join('')}</div>` : ''}
+      ${lib ? `<div class="chips libf" id="libf">${[['todos', 'Todos'], ['leyendo', '📖 Leyendo'], ['porleer', '🔖 Por leer'], ['terminados', '✓ Terminados'], ['descargados', '⬇️ Descargados']].map(([k, l]) => `<button class="chip ${k === lf ? 'on' : ''}" data-lf="${k}">${l}</button>`).join('')}</div>` : ''}
       <div class="sortbar" id="sortbar" role="group" aria-label="Ordenar">${sorts.map(([k, l]) => `<button data-sort="${k}" class="${k === sort ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="grid" id="grid">${skeletons(12)}</div>
       <div class="more" id="more"></div>`;
@@ -443,9 +470,10 @@
           <div class="langrow">${LANGS.map(l => `<button class="chip ${l.code === S.lang ? 'on' : ''}" data-lang="${l.code}" ${l.enabled ? '' : 'disabled'}>
             ${l.flag} ${l.label}${l.enabled ? '' : ' · pronto'}</button>`).join('')}</div>
         </div>
+        <div class="card"><div class="lbl">Sin internet</div><div id="offBody"><p class="sync-p muted">Calculando…</p></div></div>
         <div class="card"><div class="lbl">Copia de seguridad</div><div id="syncBody"></div></div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.8</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.9</p>
       </div>`;
 
     $('#palG').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.palette = b.dataset.k; save(); applyTheme(); renderSettings(); };
@@ -457,6 +485,23 @@
     $('#sCovers').onclick = () => { S.pastelCovers = !S.pastelCovers; save(); renderSettings(); };
     bindSecurity();
     renderSync();
+    renderOffline();
+  }
+
+  async function renderOffline() {
+    const box = $('#offBody'); if (!box) return;
+    await offReady; await OFF.refresh().catch(() => {});
+    const mb = Math.round((await OFF.size()) / 1048576);
+    const n = OFF.set.size;
+    box.innerHTML = `<p class="sync-p">⬇️ <b>${n} ${n === 1 ? 'libro descargado' : 'libros descargados'}</b>${mb ? ` · la app ocupa ${mb} MB` : ''}<br>
+      <small class="muted">Los libros que abres se guardan solos. Para tener uno antes de quedarte sin señal, ábrelo una vez o toca «⬇️ Descargar» en su ficha.</small></p>
+      <div class="sync-btns"><a class="btn2 sm" href="#/biblioteca" id="offSee">Ver descargados</a>${n ? '<button class="btn2 sm" id="offClear">Borrar descargas</button>' : ''}</div>`;
+    $('#offSee').onclick = () => sessionStorage.setItem('pagine.libf', 'descargados');
+    const c = $('#offClear');
+    if (c) c.onclick = async () => {
+      if (!await confirmBox('Borrar descargas', `Se borran los ${n} libros guardados en este dispositivo. Tu avance y tus palabras no se pierden.`, 'Borrar')) return;
+      await OFF.clear(); toast('Descargas borradas'); renderOffline();
+    };
   }
 
   /* ================= Copia de seguridad ================= */
@@ -549,6 +594,19 @@
     };
   }
 
+  function dlBtn(btn) { btn.disabled = false; btn.classList.toggle('on', OFF.has(btn.dataset.dl)); btn.textContent = OFF.has(btn.dataset.dl) ? '✅ Descargado' : '⬇️ Descargar'; }
+  async function toggleDownload(btn) {
+    const id = btn.dataset.dl;
+    if (OFF.has(id)) {
+      if (!await confirmBox('Quitar descarga', 'El libro deja de estar disponible sin internet. Tu avance no se pierde.', 'Quitar')) return;
+      await OFF.remove(id); dlBtn(btn); toast('Descarga quitada'); return;
+    }
+    btn.disabled = true; btn.textContent = 'Descargando…';
+    try { await OFF.add(id); toast('✅ Listo, ya puedes leerlo sin internet'); }
+    catch { toast('⚠️ No se pudo descargar. Revisa tu conexión.'); }
+    dlBtn(btn);
+  }
+
   /* ================= Ficha del libro ================= */
 
   let lastFocus = null;
@@ -578,6 +636,10 @@
       const slot = $(`[data-readbtn="${b.id}"]`);
       if (!slot || !set.has(String(b.id))) return;
       const p = progOf(b.id);
+      const dlb = document.createElement('button');
+      dlb.className = 'btn2'; dlb.dataset.dl = b.id; dlBtn(dlb);
+      slot.after(dlb);
+      if (!navigator.onLine && !OFF.has(b.id)) { slot.innerHTML = `<button class="btn" disabled>📴 Necesitas internet para abrirlo</button>`; return; }
       slot.innerHTML = `<a class="btn" href="#/leer/${b.id}">📖 ${p && !p.done && p.p ? `Seguir leyendo · ${p.p}%` : p?.done ? 'Leer de nuevo' : 'Leer ahora'}</a>`;
       if (p) {
         const info = document.createElement('div');
@@ -763,6 +825,8 @@
     if (md) { PagineReader.setProgress(md.dataset.markdone, { done: true, p: 100 }); toast('✓ Marcado como terminado'); closeBook(); route(); return; }
     const up = e.target.closest('[data-unprog]');
     if (up) { PagineReader.setProgress(up.dataset.unprog, null); toast('Quitado de Seguir leyendo'); closeBook(); route(); return; }
+    const dl = e.target.closest('[data-dl]');
+    if (dl) { toggleDownload(dl); return; }
     const sv = e.target.closest('[data-save]');
     if (sv) { const on = toggleLib(sv.dataset.save); sv.classList.toggle('on', on); sv.textContent = on ? '💜 Guardado' : '🤍 Guardar'; return; }
     if (e.target.closest('[data-close]')) closeBook();
@@ -783,6 +847,38 @@
     route(); if (!location.hash.startsWith('#/leer/')) window.scrollTo(0, 0);
   });
   PagineReader.bind();
+
+  /* ---- App instalable, sin internet y aviso de versión nueva ---- */
+  function showUpdate(reg) {
+    if ($('#updBar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'updBar'; bar.className = 'updbar';
+    bar.innerHTML = `<span>✨ Hay una versión nueva de Pagine</span><button class="btn sm">Actualizar</button>`;
+    $('button', bar).onclick = () => { bar.querySelector('button').textContent = 'Actualizando…'; reg.waiting?.postMessage('actualizar'); };
+    document.body.appendChild(bar);
+  }
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      const watch = w => w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdate(reg); });
+      if (reg.waiting && navigator.serviceWorker.controller) showUpdate(reg);
+      reg.addEventListener('updatefound', () => watch(reg.installing));
+      setInterval(() => reg.update().catch(() => {}), 60 * 60e3);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading || !$('#updBar')) return; reloading = true; location.reload(); });
+  }
+  const netBar = () => document.body.classList.toggle('offline', !navigator.onLine);
+  addEventListener('online', () => { netBar(); toast('📶 Volviste a tener internet'); });
+  addEventListener('offline', () => { netBar(); toast('📴 Sin internet: puedes leer tus libros descargados'); });
+  netBar();
+  const markDl = () => document.querySelectorAll('.book[data-id] .cover').forEach(c => {
+    const on = OFF.has(c.closest('.book').dataset.id), tag = c.querySelector('.dltag');
+    if (on && !tag) c.insertAdjacentHTML('beforeend', '<span class="dltag" title="Disponible sin internet">⬇</span>');
+    if (!on && tag) tag.remove();
+  });
+  offReady.then(markDl);
+  window.addEventListener('hashchange', () => OFF.refresh().then(markDl).catch(() => {}));
 
   applyTheme();
   route();

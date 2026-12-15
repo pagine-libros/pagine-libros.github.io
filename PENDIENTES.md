@@ -4,7 +4,7 @@ Lista de mejoras acordadas con fval85 el 14 de diciembre de 2026. Cuando diga "p
 Estado actual: versión 0.7 publicada (catálogo, pantalla principal, lector, voz, traducción, Mis palabras y avance). Instalada en el celular.
 
 ## Prioridad recomendada
-1. [ ] 📲 Instalarla como app y leer sin internet: service worker, descargar libros para leer sin conexión y actualización automática cuando haya versión nueva. (Paso 4 del plan original.)
+1. [x] (v0.9) 📲 Instalarla como app y leer sin internet: service worker, descargar libros para leer sin conexión y actualización automática cuando haya versión nueva. (Paso 4 del plan original.)
 2. [ ] 🃏 Repaso de Mis palabras tipo tarjetas: ver la palabra, adivinar y voltear; las que se fallan salen más seguido.
 3. [~] ☁️ Copia de seguridad en la nube (v0.8, 15 dic):
    - [x] "Entrar con Google" en Ajustes y copia en Google Drive (carpeta oculta de la app): automática 1 vez al día y botón manual.
