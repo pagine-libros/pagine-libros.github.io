@@ -16,6 +16,7 @@
   // "keys": palabras que se buscan en los temas y estanterías de Gutenberg.
   const CATEGORIES = [
     { slug: 'populares', name: 'Más leídos', em: '⭐', keys: null, c: '#ffd6a5', desc: 'Los libros más descargados.' },
+    { slug: 'faciles', name: 'Fáciles para empezar', em: '🟢', keys: null, level: 1, c: '#caf0d4', desc: 'Lecturas sencillas: oraciones cortas y palabras de uso común.' },
     { slug: 'novela', name: 'Novela', em: '📖', keys: ['fiction', 'novels', 'romanz'], c: '#bde0fe', desc: 'Novelas y relatos de ficción.' },
     { slug: 'poesia', name: 'Poesía', em: '🌸', keys: ['poetry', 'poems', 'poesi', 'sonnets'], c: '#ffc8dd', desc: 'Versos de los grandes poetas.' },
     { slug: 'teatro', name: 'Teatro', em: '🎭', keys: ['drama', 'plays', 'teatro', 'comedies', 'tragedies', 'libretto', 'opera'], c: '#cdb4db', desc: 'Comedias, tragedias y obras de teatro.' },
@@ -107,7 +108,10 @@
     if (!catalogs[lang]) {
       catalogs[lang] = fetch(`data/${lang}.json`, { cache: 'no-cache' })
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(j => j.books.map(normalize))
+        .then(async j => {
+          const lv = await fetch(`data/niveles_${lang}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+          return j.books.map(b => Object.assign(normalize(b), { level: lv[b.id] || 0 }));
+        })
         .catch(e => { delete catalogs[lang]; throw e; });
     }
     return catalogs[lang];
@@ -147,8 +151,11 @@
   const PAGE = 32;
   const SORTS = [['pop', 'Más leídos'], ['az', 'Título A–Z'], ['autor', 'Autor'], ['nuevos', 'Recién llegados']];
   const byText = k => (a, b) => (a[k] || '').localeCompare(b[k] || '', 'it', { sensitivity: 'base' });
-  async function query({ cat = null, search = '', author = '', ids = null, sort = 'pop', page = 1 }) {
+  const LEVELS = { 1: ['🟢', 'Fácil'], 2: ['🟡', 'Medio'], 3: ['🔴', 'Difícil'] };
+  async function query({ cat = null, search = '', author = '', ids = null, sort = 'pop', page = 1, level = 0 }) {
     let books = await loadCatalog();
+    level = level || cat?.level || 0;
+    if (level) books = books.filter(b => b.level === level);
     if (ids) { const pos = new Map(ids.map((id, i) => [String(id), i])); books = books.filter(b => pos.has(String(b.id))).sort((a, b) => pos.get(String(a.id)) - pos.get(String(b.id))); }
     if (author) books = books.filter(b => b.authors.some(a => a.name === author));
     if (cat && cat.keys) books = books.filter(b => cat.keys.some(k => b.topics.includes(k)));
@@ -370,6 +377,7 @@
     let sort = lib ? 'mine' : (sessionStorage.getItem('pagine.sort') || 'pop');
     const sorts = lib ? [['mine', 'Recientes'], ...SORTS.slice(1)] : SORTS;
     let lf = sessionStorage.getItem('pagine.libf') || 'todos';
+    let lvl = cat?.level ? 0 : +(sessionStorage.getItem('pagine.lvl') || 0);
     const libIds = () => {
       const pr = PagineReader.progress();
       const started = Object.entries(pr).sort((a, b) => b[1].t - a[1].t).map(([id]) => Number(id));
@@ -385,6 +393,7 @@
       <div class="page-head"><h1>${esc(title)}</h1><p id="listInfo">${esc(subtitle)}</p></div>
       ${lib ? `<div class="chips libf" id="libf">${[['todos', 'Todos'], ['leyendo', '📖 Leyendo'], ['porleer', '🔖 Por leer'], ['terminados', '✓ Terminados'], ['descargados', '⬇️ Descargados']].map(([k, l]) => `<button class="chip ${k === lf ? 'on' : ''}" data-lf="${k}">${l}</button>`).join('')}</div>` : ''}
       <div class="sortbar" id="sortbar" role="group" aria-label="Ordenar">${sorts.map(([k, l]) => `<button data-sort="${k}" class="${k === sort ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${cat?.level ? '' : `<div class="sortbar lvlbar" id="lvlbar" role="group" aria-label="Nivel"><span>Nivel:</span>${[[0, 'Todos'], ...Object.entries(LEVELS).map(([k, [e, n]]) => [+k, `${e} ${n}`])].map(([k, l]) => `<button data-lvl="${k}" class="${k === lvl ? 'on' : ''}">${l}</button>`).join('')}</div>`}
       <div class="grid" id="grid">${skeletons(12)}</div>
       <div class="more" id="more"></div>`;
     const grid = $('#grid'), more = $('#more'), info = $('#listInfo');
@@ -394,6 +403,13 @@
       lf = k; sessionStorage.setItem('pagine.libf', k);
       $('#libf').querySelectorAll('[data-lf]').forEach(b => b.classList.toggle('on', b.dataset.lf === k));
       page = 1; first = true; grid.innerHTML = skeletons(6); load();
+    };
+    const lb = $('#lvlbar');
+    if (lb) lb.onclick = e => {
+      const k = e.target.dataset.lvl; if (k === undefined || +k === lvl) return;
+      lvl = +k; sessionStorage.setItem('pagine.lvl', k);
+      lb.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.lvl === lvl));
+      page = 1; first = true; grid.innerHTML = skeletons(12); load();
     };
     $('#sortbar').onclick = e => {
       const k = e.target.dataset.sort; if (!k || k === sort) return;
@@ -406,7 +422,7 @@
       const token = location.hash;
       more.innerHTML = first ? '' : '<button class="btn" disabled>Cargando…</button>';
       try {
-        const data = await query({ cat, search, author, ids: lib ? libIds() : null, sort: sort === 'mine' ? '' : sort, page });
+        const data = await query({ cat, search, author, ids: lib ? libIds() : null, sort: sort === 'mine' ? '' : sort, page, level: lvl });
         if (location.hash !== token) return;
         remember(data.books);
         if (first) {
@@ -583,7 +599,7 @@
         <div class="card"><div class="lbl">Sin internet</div><div id="offBody"><p class="sync-p muted">Calculando…</p></div></div>
         <div class="card"><div class="lbl">Copia de seguridad</div><div id="syncBody"></div></div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.11</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.12</p>
       </div>`;
 
     $('#palG').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.palette = b.dataset.k; save(); applyTheme(); renderSettings(); };
@@ -733,7 +749,7 @@
         <h2 id="sheetTitle">${esc(b.title)}</h2>
         ${b.subtitle ? `<p class="by" style="margin-bottom:4px">${esc(b.subtitle)}</p>` : ''}
         <p class="by">${authors}</p>
-        ${b.downloads ? `<div class="meta"><span>📥 ${b.downloads.toLocaleString("es")} descargas este mes</span></div>` : ""}
+        ${b.downloads || b.level ? `<div class="meta">${b.level ? `<span class="lvl-b l${b.level}" title="Estimado según el largo de las oraciones y lo comunes que son las palabras">${LEVELS[b.level].join(' ')}</span>` : ''}${b.downloads ? `<span>📥 ${b.downloads.toLocaleString("es")} descargas este mes</span>` : ''}</div>` : ""}
         ${b.summary ? `<p class="summary">${esc(b.summary)}</p>` : ''}
         ${b.subjects.length ? `<div class="tags">${b.subjects.map(s => `<span class="tag">${esc(s)}</span>`).join('')}</div>` : ''}
         <div class="actions">

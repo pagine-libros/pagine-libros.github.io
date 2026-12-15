@@ -1,5 +1,5 @@
 /* Pagine · service worker: abre sin internet y guarda los libros descargados. */
-const VERSION = '0.11';
+const VERSION = '0.12';
 const SHELL = `pagine-app-${VERSION}`;
 const DATA = 'pagine-datos';
 const BOOKS = 'pagine-libros';
@@ -14,7 +14,7 @@ self.addEventListener('install', e => {
     await c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })));
     // datos para la primera vez sin internet
     const d = await caches.open(DATA);
-    await Promise.all(['data/it.json', 'data/disponibles.json'].map(u => d.add(new Request(u, { cache: 'reload' })).catch(() => {})));
+    await Promise.all(['data/it.json', 'data/disponibles.json', 'data/niveles_it.json'].map(u => d.add(new Request(u, { cache: 'reload' })).catch(() => {})));
   })());
 });
 

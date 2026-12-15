@@ -550,3 +550,12 @@ body.offline #view::before { content: "📴 Sin internet · puedes leer tus libr
 .marks { padding: 0 var(--pad) 20px; }
 .mk-book h3 { font: 700 18px var(--serif); margin: 18px 0 10px; }
 #rdToc .mk-item { background: var(--card2); }
+
+/* ---- Nivel de dificultad ---- */
+.lvlbar { margin-top: -4px; }
+.lvlbar span { align-self: center; font-size: 12.5px; font-weight: 800; color: var(--mut); padding: 0 4px 0 2px; }
+.lvl-b { padding: 3px 10px; border-radius: 999px; font-weight: 800; }
+.lvl-b.l1 { background: #caf0d4; color: #1f6b3a; }
+.lvl-b.l2 { background: #fff0b8; color: #7a5b00; }
+.lvl-b.l3 { background: #ffd0d0; color: #8f2727; }
+.sheet-card .meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
