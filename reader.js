@@ -255,7 +255,8 @@
 
   async function open(id, info, opts = {}) {
     if (!book || book.id !== id) lastFind = '';
-    meta = info; onClose = opts.onClose; toast = opts.toast || toast;
+    meta = info; onClose = opts.onClose;
+    $('.rd-content').lang = info.lang || 'it'; toast = opts.toast || toast;
     const r = el();
     r.hidden = false;
     document.body.classList.add('reading');
@@ -355,9 +356,16 @@
   /* ================= Escuchar el libro ================= */
   let playing = false, blockIdx = 0, blocks = [], chunkQ = [];
   const synth = window.speechSynthesis;
-  function itVoice() {
-    const vs = synth ? synth.getVoices() : [];
-    return vs.find(v => /^it[-_]IT/i.test(v.lang) && v.localService) || vs.find(v => /^it/i.test(v.lang)) || null;
+  // Ajustes por idioma del libro: voz, traducción y diccionario
+  const BL = {
+    it: { voice: 'it-IT', name: 'italiano', tr: 'it|es', dict: w => `https://www.wordreference.com/ites/${w}` },
+    en: { voice: 'en-GB', name: 'inglés', tr: 'en|es', dict: w => `https://www.wordreference.com/enes/${w}` },
+    es: { voice: 'es-ES', name: 'español', tr: null, dict: w => `https://dle.rae.es/${w}` },
+  };
+  const bl = lang => BL[lang || meta?.lang] || BL.it;
+  function itVoice(lang) {
+    const vs = synth ? synth.getVoices() : [], code = bl(lang).voice, base = code.slice(0, 2);
+    return vs.find(v => v.lang.replace('_', '-').toLowerCase() === code.toLowerCase() && v.localService) || vs.find(v => v.lang.toLowerCase().startsWith(base)) || null;
   }
   synth?.addEventListener?.('voiceschanged', () => {});
 
@@ -403,7 +411,7 @@
     if (!playing) return;
     if (!chunkQ.length) { blockIdx++; return speakBlock(); }
     const u = new SpeechSynthesisUtterance(chunkQ.shift());
-    u.lang = 'it-IT'; u.rate = R.rate || 1;
+    u.lang = bl().voice; u.rate = R.rate || 1;
     const v = itVoice(); if (v) u.voice = v;
     u.onend = () => sayNext();
     u.onerror = e => { if (e.error !== 'interrupted' && e.error !== 'canceled') { stopListen(true); toast('No se pudo leer en voz alta en este dispositivo'); } };
@@ -411,7 +419,7 @@
   }
   function startListen() {
     if (!synth) { toast('Este navegador no puede leer en voz alta'); return; }
-    if (!itVoice() && synth.getVoices().length) toast('No hay voz en italiano instalada; se usará otra voz');
+    if (!itVoice() && synth.getVoices().length) toast(`No hay voz en ${bl().name} instalada; se usará otra voz`);
     if (!playing && !$('.rd-content .speaking')) blockIdx = firstBlockOnPage(); else collectBlocks();
     playing = true; el().classList.add('listening'); updatePlayer();
     synth.cancel(); speakBlock();
@@ -456,22 +464,24 @@
 
   const tcache = new Map();
   async function translate(q) {
-    if (tcache.has(q)) return tcache.get(q);
-    const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=it|es`);
+    const ck = bl().tr + '|' + q;
+    if (tcache.has(ck)) return tcache.get(ck);
+    if (!bl().tr) return { main: '', alts: [] };
+    const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=${bl().tr}`);
     const j = await res.json();
     const main = (j.responseData?.translatedText || '').trim();
     const alts = [...new Set((j.matches || []).filter(m => m.quality >= 50 || m.quality === '').map(m => (m.translation || '').trim().toLowerCase()))]
       .filter(t => t && t !== main.toLowerCase() && t.length < 40).slice(0, 3);
     const out = { main, alts };
-    tcache.set(q, out);
+    tcache.set(ck, out);
     return out;
   }
 
-  function sayWord(w) {
+  function sayWord(w, lang) {
     if (!synth) return;
     synth.cancel();
-    const u = new SpeechSynthesisUtterance(w); u.lang = 'it-IT'; u.rate = 0.85;
-    const v = itVoice(); if (v) u.voice = v;
+    const u = new SpeechSynthesisUtterance(w); u.lang = bl(lang).voice; u.rate = 0.85;
+    const v = itVoice(lang); if (v) u.voice = v;
     synth.speak(u);
     if (playing) { playing = false; updatePlayer(); }
   }
@@ -485,10 +495,10 @@
       <div class="rw-sent" hidden></div>
       <div class="rw-actions">
         <button class="btn2 sm" data-wsave>${saved ? '⭐ Guardada' : '☆ Guardar palabra'}</button>
-        <button class="btn2 sm" data-wsent>Traducir la oración</button>
         <button class="btn2 sm" data-wmark>${markOf(sentence) ? '🖍️ Editar subrayado' : '🖍️ Subrayar'}</button>
-        <button class="btn2 sm" data-wpar>${blockEl?.nextElementSibling?.classList.contains('bil') ? 'Quitar traducción' : '🇪🇸 Párrafo en español'}</button>
-        <a class="btn2 sm" href="https://www.wordreference.com/ites/${encodeURIComponent(word.toLowerCase())}" target="_blank" rel="noopener">📖 Diccionario</a>
+        ${bl().tr ? `<button class="btn2 sm" data-wsent>Traducir la oración</button>
+        <button class="btn2 sm" data-wpar>${blockEl?.nextElementSibling?.classList.contains('bil') ? 'Quitar traducción' : '🇪🇸 Párrafo en español'}</button>` : ''}
+        <a class="btn2 sm" href="${bl().dict(encodeURIComponent(word.toLowerCase()))}" target="_blank" rel="noopener">📖 Diccionario</a>
       </div>`;
     box.hidden = false;
     // ubicar cerca de la palabra (en teléfono va abajo como hoja)
@@ -500,7 +510,8 @@
     } else { box.style.left = box.style.top = ''; }
     sayWord(word);
     let tr = null;
-    translate(word.toLowerCase()).then(t => {
+    if (!bl().tr) $('.rw-tr', box).innerHTML = '<small>Toca «📖 Diccionario» para ver el significado en la RAE.</small>';
+    else translate(word.toLowerCase()).then(t => {
       tr = t;
       $('.rw-tr', box).innerHTML = t.main ? `<span class="flag">🇪🇸</span> <b>${esc(t.main)}</b>${t.alts.length ? `<small>También: ${t.alts.map(esc).join(', ')}</small>` : ''}` : 'Sin traducción. Prueba el diccionario.';
     }).catch(() => { $('.rw-tr', box).textContent = 'Sin conexión para traducir. Prueba el diccionario.'; });
@@ -509,7 +520,7 @@
       if (e.target.closest('[data-wclose]')) return hideWord();
       const sy = e.target.closest('[data-say]'); if (sy) return sayWord(sy.dataset.say);
       if (e.target.closest('[data-wsave]')) {
-        const on = Words.toggle({ w: word, tr: tr?.main || '', s: sentence, book: book.id, title: meta.title });
+        const on = Words.toggle({ w: word, tr: tr?.main || '', s: sentence, book: book.id, title: meta.title, lang: meta.lang || 'it' });
         e.target.closest('[data-wsave]').textContent = on ? '⭐ Guardada' : '☆ Guardar palabra';
         toast(on ? '⭐ Guardada en Mis palabras' : 'Quitada de Mis palabras');
         return;

@@ -6,11 +6,11 @@
 
   /* ================= Configuración ================= */
 
-  // Idiomas: por ahora solo italiano; los demás quedan listos para activar.
+  // Idiomas de los libros
   const LANGS = [
-    { code: 'it', label: 'Italiano', flag: '🇮🇹', enabled: true },
-    { code: 'es', label: 'Español', flag: '🇪🇸', enabled: false },
-    { code: 'en', label: 'English', flag: '🇬🇧', enabled: false },
+    { code: 'it', label: 'Italiano', name: 'italiano', flag: '🇮🇹', enabled: true },
+    { code: 'es', label: 'Español', name: 'español', flag: '🇪🇸', enabled: true },
+    { code: 'en', label: 'English', name: 'inglés', flag: '🇬🇧', enabled: true },
   ];
 
   // "keys": palabras que se buscan en los temas y estanterías de Gutenberg.
@@ -110,7 +110,7 @@
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(async j => {
           const lv = await fetch(`data/niveles_${lang}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
-          return j.books.map(b => Object.assign(normalize(b), { level: lv[b.id] || 0 }));
+          return j.books.map(b => Object.assign(normalize(b), { level: lv[b.id] || 0, lang }));
         })
         .catch(e => { delete catalogs[lang]; throw e; });
     }
@@ -141,19 +141,26 @@
   let AVAIL = null;
   const loadAvail = () => AVAIL || (AVAIL = fetch('data/disponibles.json', { cache: 'no-cache' })
     .then(r => r.ok ? r.json() : []).then(a => new Set(a.map(String))).catch(() => { AVAIL = null; return new Set(); }));
+  // Todos los idiomas juntos: para tu biblioteca, lo que estás leyendo y abrir un libro por su número
+  async function loadAll() {
+    const lists = await Promise.allSettled(LANGS.filter(l => l.enabled).map(l => loadCatalog(l.code)));
+    const seen = new Map();
+    for (const r of [{ value: await loadCatalog() }, ...lists]) if (r.value) for (const b of r.value) if (!seen.has(b.id)) seen.set(b.id, b);
+    return [...seen.values()];
+  }
   async function findBook(id) {
     if (bookCache.has(String(id))) return bookCache.get(String(id));
-    const b = (await loadCatalog()).find(x => String(x.id) === String(id));
+    const b = (await loadAll()).find(x => String(x.id) === String(id));
     if (b) bookCache.set(String(id), b);
     return b;
   }
 
   const PAGE = 32;
   const SORTS = [['pop', 'Más leídos'], ['az', 'Título A–Z'], ['autor', 'Autor'], ['nuevos', 'Recién llegados']];
-  const byText = k => (a, b) => (a[k] || '').localeCompare(b[k] || '', 'it', { sensitivity: 'base' });
+  const byText = k => (a, b) => (a[k] || '').localeCompare(b[k] || '', S.lang, { sensitivity: 'base' });
   const LEVELS = { 1: ['🟢', 'Fácil'], 2: ['🟡', 'Medio'], 3: ['🔴', 'Difícil'] };
   async function query({ cat = null, search = '', author = '', ids = null, sort = 'pop', page = 1, level = 0 }) {
-    let books = await loadCatalog();
+    let books = ids ? await loadAll() : await loadCatalog();
     level = level || cat?.level || 0;
     if (level) books = books.filter(b => b.level === level);
     if (ids) { const pos = new Map(ids.map((id, i) => [String(id), i])); books = books.filter(b => pos.has(String(b.id))).sort((a, b) => pos.get(String(a.id)) - pos.get(String(b.id))); }
@@ -164,7 +171,7 @@
       books = books.filter(b => terms.every(t => b.words.includes(t)));
     }
     if (sort === 'az') books = [...books].sort(byText('title'));
-    else if (sort === 'autor') books = [...books].sort((a, b) => (a.authors[0]?.name || 'zzz').localeCompare(b.authors[0]?.name || 'zzz', 'it') || byText('title')(a, b));
+    else if (sort === 'autor') books = [...books].sort((a, b) => (a.authors[0]?.name || 'zzz').localeCompare(b.authors[0]?.name || 'zzz', S.lang) || byText('title')(a, b));
     else if (sort === 'nuevos') books = [...books].sort((a, b) => b.id - a.id);
     return { count: books.length, next: books.length > page * PAGE, books: books.slice((page - 1) * PAGE, page * PAGE) };
   }
@@ -277,8 +284,9 @@
       <section class="continue" id="continueCard" hidden></section>
       <section class="hero">
         <div>
-          <h1>Clásicos en ${esc(lang.label.toLowerCase())}, gratis para siempre.</h1>
-          <p>Más de mil libros de dominio público para leer en tu teléfono, tablet o computadora.</p>
+          <h1>Clásicos en ${esc(lang.name)}, gratis para siempre.</h1>
+          <p>Libros de dominio público para leer en tu teléfono, tablet o computadora.</p>
+          <div class="hero-langs" id="heroLangs">${LANGS.filter(l => l.enabled).map(l => `<button class="${l.code === S.lang ? 'on' : ''}" data-hl="${l.code}">${l.flag} ${l.label}</button>`).join('')}</div>
         </div>
         <div class="stack" id="heroStack"></div>
       </section>
@@ -299,6 +307,7 @@
         </section>`).join('')}`;
 
     if (!sessionStorage.getItem('pagine.nudge')) dailyBackup();
+    $('#heroLangs').onclick = e => { const b = e.target.closest('[data-hl]'); if (!b || b.dataset.hl === S.lang) return; S.lang = b.dataset.hl; save(); renderHome(); };
     const io = new IntersectionObserver(entries => entries.forEach(e => {
       if (!e.isIntersecting) return;
       io.unobserve(e.target); loadShelf(e.target);
@@ -452,7 +461,7 @@
       <div class="page-head"><h1>⭐ Mis palabras</h1><p>${W.length ? `${W.length} ${W.length === 1 ? 'palabra guardada' : 'palabras guardadas'}` : 'Mientras lees, toca una palabra y elige «☆ Guardar palabra» para repasarla aquí.'}</p></div>
       ${W.length ? (() => { const d = PagineReader.words.due().length; return `<div class="rv-cta"><div><b>🃏 Repaso con tarjetas</b><small>${d ? `${d} ${d === 1 ? 'palabra para repasar hoy' : 'palabras para repasar hoy'}` : '✓ Todo repasado por hoy'}</small></div><a class="btn sm" href="#/repaso">${d ? 'Repasar' : 'Repasar igual'}</a></div>`; })() : ''}
       <div class="words">${W.map(x => `
-        <div class="wcard" data-w="${esc(x.w)}">
+        <div class="wcard" data-w="${esc(x.w)}" data-l="${x.lang || 'it'}">
           <b>${esc(x.w)}${x.lv ? ` <i class="lvl" title="Nivel ${x.lv} de 5">${'●'.repeat(x.lv)}${'○'.repeat(5 - x.lv)}</i>` : ''}</b>
           <div class="wbtns"><button data-say aria-label="Escuchar">🔊</button><button data-del aria-label="Quitar">🗑️</button></div>
           <span class="tr">${esc(x.tr || '—')}</span>
@@ -461,7 +470,7 @@
         </div>`).join('')}</div>`;
     view.querySelector('.words').onclick = e => {
       const card = e.target.closest('.wcard'); if (!card) return;
-      if (e.target.closest('[data-say]')) PagineReader.say(card.dataset.w);
+      if (e.target.closest('[data-say]')) PagineReader.say(card.dataset.w, card.dataset.l);
       if (e.target.closest('[data-del]')) { PagineReader.words.remove(card.dataset.w); renderWords(); }
     };
   }
@@ -529,7 +538,7 @@
           <button class="btn2 rv-say" data-rsay aria-label="Escuchar">🔊</button>
           <button class="btn rv-flip" data-rflip>Ver respuesta</button>
         </div>`;
-      PagineReader.say(x.w);
+      PagineReader.say(x.w, x.lang);
     }
     function flip() {
       if (flipped) return; flipped = true;
@@ -554,7 +563,7 @@
       </div>`;
     }
     stage.onclick = e => {
-      if (e.target.closest('[data-rsay]')) return PagineReader.say(deck[0]);
+      if (e.target.closest('[data-rsay]')) return PagineReader.say(deck[0], Wd.all().find(y => y.w === deck[0])?.lang);
       if (e.target.closest('[data-rok]')) return grade(true);
       if (e.target.closest('[data-rno]')) return grade(false);
       if (e.target.closest('#rvCard, [data-rflip]')) flip();
@@ -599,7 +608,7 @@
         <div class="card"><div class="lbl">Sin internet</div><div id="offBody"><p class="sync-p muted">Calculando…</p></div></div>
         <div class="card"><div class="lbl">Copia de seguridad</div><div id="syncBody"></div></div>
         <div class="card"><div class="lbl">Seguridad</div><div id="secBody"></div></div>
-        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.12</p>
+        <p class="muted" style="font-size:12px;text-align:center">${APP_NAME} · versión 0.13</p>
       </div>`;
 
     $('#palG').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.palette = b.dataset.k; save(); applyTheme(); renderSettings(); };

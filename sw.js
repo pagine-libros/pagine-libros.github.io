@@ -1,5 +1,5 @@
 /* Pagine · service worker: abre sin internet y guarda los libros descargados. */
-const VERSION = '0.12';
+const VERSION = '0.13';
 const SHELL = `pagine-app-${VERSION}`;
 const DATA = 'pagine-datos';
 const BOOKS = 'pagine-libros';

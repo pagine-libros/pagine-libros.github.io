@@ -559,3 +559,7 @@ body.offline #view::before { content: "📴 Sin internet · puedes leer tus libr
 .lvl-b.l2 { background: #fff0b8; color: #7a5b00; }
 .lvl-b.l3 { background: #ffd0d0; color: #8f2727; }
 .sheet-card .meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hero-langs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.hero-langs button { padding: 7px 14px; border-radius: 999px; background: rgba(255,255,255,.6); font-weight: 800; font-size: 13.5px; color: inherit; }
+[data-theme="dark"] .hero-langs button { background: rgba(255,255,255,.1); }
+.hero-langs button.on { background: var(--acc); color: var(--on); }

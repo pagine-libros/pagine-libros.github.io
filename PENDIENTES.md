@@ -19,4 +19,4 @@ Estado actual: versión 0.7 publicada (catálogo, pantalla principal, lector, vo
 6. [x] (v0.12) 🖍️ Subrayar con colores y notas, con vista de todo lo marcado por libro.
 7. [x] (v0.11) 🔎 Buscar una palabra o frase dentro del libro.
 8. [x] (v0.11) 🎯 Meta diaria de lectura (por ejemplo 15 min) con aviso al cumplirla.
-9. [ ] 🌍 Más idiomas: español e inglés (agregar "es" y "en" en LANGS de scripts/build_catalog.py, scripts/build_books.py y app.js).
+9. [x] (v0.13) 🌍 Más idiomas: español e inglés (agregar "es" y "en" en LANGS de scripts/build_catalog.py, scripts/build_books.py y app.js).
