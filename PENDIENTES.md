@@ -32,5 +32,11 @@ Estado actual: versión 0.7 publicada (catálogo, pantalla principal, lector, vo
    - Si hay más de 3: «Ver todos (N)» abre Biblioteca → Leyendo. Reemplaza la tarjeta grande y el estante «Seguir leyendo».
    - Barra inferior con 4 botones (sin Buscar) y categorías encima de la búsqueda en Inicio.
 
+## Ideas nuevas (15 dic), por programar
+12. [ ] 📊 Estadísticas: minutos por semana, libros terminados, palabras aprendidas y racha. Va como pestaña «📊 Progreso» en Biblioteca (junto a Libros, Palabras y Subrayados); tocar la meta diaria en Inicio también lleva ahí.
+13. [ ] 🔤 Repasar escuchando: dentro del Repaso de palabras, al empezar se elige «👀 Leer» o «👂 Escuchar» (la app dice la palabra y uno adivina el significado).
+14. [ ] 📚 Listas de lectura sugeridas («Para empezar», «Clásicos cortos»…): estantes en Inicio debajo de Continuar leyendo y una sección «Listas» en Categorías.
+15. [ ] 🌙 Temporizador para dormir: botón 🌙 en la barra de escuchar del lector (15, 30, 45 min o fin del capítulo).
+
 ## Notas técnicas
 - La carpeta books pesa ~815 MB (it 1113, es 914, en 1203). GitHub Pages admite hasta 1 GB: antes de sumar más libros o idiomas, bajar el tope de inglés (PER_LANG en scripts/build_books.py) o mover los libros a otro alojamiento.
