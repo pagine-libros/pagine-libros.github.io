@@ -10,7 +10,9 @@ cada corrida es corta. Lo corre GitHub Actions; no hace falta tocarlo a mano.
 import gzip, html, json, os, re, sys, time, urllib.request
 from html.parser import HTMLParser
 
-LANGS = ["it"]
+LANGS = ["it", "es", "en"]
+# Tope de libros con texto para leer en la app por idioma (el catálogo viene ordenado por descargas).
+PER_LANG = {"en": 1200}
 SRC = "https://www.gutenberg.org/cache/epub/{id}/pg{id}-images.html"
 BASE = "https://www.gutenberg.org/cache/epub/{id}/"
 UA = {"User-Agent": "pagine-books/1.0 (+https://pagine-libros.github.io)"}
@@ -187,7 +189,9 @@ def main():
     t0 = time.time()
     done = failed = 0
     for lang in LANGS:
-        books = json.load(open(f"data/{lang}.json", encoding="utf-8"))["books"]
+        if not os.path.exists(f"data/{lang}.json"):
+            continue
+        books = json.load(open(f"data/{lang}.json", encoding="utf-8"))["books"][:PER_LANG.get(lang)]
         fails_path = "books/_fallas.json"
         fails = json.load(open(fails_path)) if os.path.exists(fails_path) else {}
         for b in books:

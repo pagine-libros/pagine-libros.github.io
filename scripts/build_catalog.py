@@ -6,7 +6,11 @@ Lo corre GitHub Actions cada semana; no hace falta tocarlo a mano.
 """
 import csv, html, io, json, os, re, sys, time, urllib.request
 
-LANGS = ["it"]  # agregar "es", "en" cuando se activen en la app
+LANGS = ["it", "es", "en"]
+# Páginas de "más descargados" (25 libros cada una) y, si hay tope, solo esos libros entran al catálogo.
+# En inglés hay más de 60 000 libros: nos quedamos con los 2000 más leídos.
+TOP_PAGES = {"it": 12, "es": 24, "en": 80}
+ONLY_TOP = {"en": 2000}
 CSV_URL = "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv"
 TOP_URL = "https://www.gutenberg.org/ebooks/search/?query=l.{lang}&sort_order=downloads&start_index={start}"
 UA = {"User-Agent": "pagine-catalog/1.0 (+https://pagine-libros.github.io)"}
@@ -104,7 +108,7 @@ def main():
     print(f"{len(rows)} filas en el catálogo")
     for lang in LANGS:
         try:
-            dl = top_downloads(lang)
+            dl = top_downloads(lang, TOP_PAGES.get(lang, 12))
         except SystemExit as e:
             print(f"  sin ranking de descargas: {e}", file=sys.stderr)
             dl = {}
@@ -113,6 +117,8 @@ def main():
             if r.get("Type") != "Text" or lang not in split(r.get("Language", "").replace(",", ";")):
                 continue
             bid = int(r["Text#"])
+            if lang in ONLY_TOP and bid not in dl:
+                continue
             raw_authors = [a for a in split(r.get("Authors")) if not re.search(r"\[(Translator|Illustrator|Contributor|Commentator|Annotator)\]", a)]
             title = html.unescape(re.sub(r"\s+", " ", r.get("Title", "")).strip())
             books.append({
@@ -131,6 +137,8 @@ def main():
                 b["g"] = 1
         # Más descargados primero; después los más recientes en Gutenberg
         books.sort(key=lambda b: (-b["d"], -b["id"]))
+        if lang in ONLY_TOP:
+            books = books[:ONLY_TOP[lang]]
         with open(f"data/{lang}.json", "w", encoding="utf-8") as fh:
             json.dump({"lang": lang, "updated": time.strftime("%Y-%m-%d"), "books": books}, fh, ensure_ascii=False, separators=(",", ":"))
         print(f"data/{lang}.json: {len(books)} libros, {sum(1 for b in books if b['d'])} con descargas")

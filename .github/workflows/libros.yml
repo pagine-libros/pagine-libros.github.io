@@ -33,7 +33,7 @@ jobs:
           MAX_BOOKS: ${{ github.event.inputs.max || (github.event_name == 'push' && '2000') || '2000' }}
           MAX_MINUTES: "300"
       - name: Calcular nivel de dificultad
-        run: python scripts/build_levels.py it
+        run: for l in it es en; do [ -f data/$l.json ] && python scripts/build_levels.py $l || true; done
       - name: Guardar cambios
         run: |
           git config user.name "github-actions[bot]"
